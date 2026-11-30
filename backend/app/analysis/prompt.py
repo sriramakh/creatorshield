@@ -23,14 +23,13 @@ from pathlib import Path
 from typing import Any
 
 from app import markets as market_registry
+from app.languages import LANGUAGE_NAMES
 from app.platforms import PLATFORM_NAMES
 from app.policies.kb import PolicyKB
 
 MAX_CAPTION_CHARS = 2200
 MAX_SEGMENT_CHARS = 600
 MAX_OCR_CHARS = 400
-
-LANGUAGE_NAMES = {"en": "English", "hi": "Hindi"}
 
 
 @dataclass

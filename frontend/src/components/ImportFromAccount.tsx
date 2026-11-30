@@ -1,5 +1,6 @@
 "use client";
 
+import { LanguageSelect } from "@/components/LanguageSelect";
 import { useRouter } from "next/navigation";
 import { CircleCheck, ImageOff, Link2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -35,11 +36,9 @@ import {
   Input,
   Progress,
   Section,
-  SegmentedControl,
   Select,
   Skeleton,
 } from "./ui";
-import { LANGUAGE_OPTIONS } from "@/lib/reviewForm";
 
 // backend/app/schemas.py ImportRequest.url
 const MAX_LINK = 500;
@@ -345,7 +344,7 @@ export function ImportFromAccount() {
             </div>
             <div className="space-y-1.5">
               <div className="text-[13px] font-medium text-ink">Spoken language</div>
-              <SegmentedControl label="Spoken language" value={language} onChange={setLanguage} options={LANGUAGE_OPTIONS} />
+              <LanguageSelect label="Spoken language" value={language} onChange={setLanguage} />
             </div>
             {agency && (
             <Field label="Client or account" hint="Optional. A rights record saved for one client applies only when this label matches.">

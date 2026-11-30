@@ -237,7 +237,7 @@ export const FAQ: { q: string; a: string }[] = [
     a: "It is deleted automatically after 72 hours by default, and you can delete it any time. Large files are turned into a 1080p working copy with location metadata stripped. Only a fingerprint is kept for repost matching, and you control how long.",
   },
   {
-    q: "Does it work in Hindi?",
-    a: "Yes. Speech, captions and on-screen text in Hindi and English, with evidence quoted in the original script.",
+    q: "Which languages does it work in?",
+    a: "English, Hindi, Tamil, Telugu, Malayalam and Kannada: speech, captions and on-screen text, with evidence quoted in the original script. The rule-based keyword checks are written for English and Hindi; in the other languages the AI review covers claims and wording, and the word for “advertisement” is recognised as a disclosure label.",
   },
 ];

@@ -101,7 +101,7 @@ function Hero() {
               "Disclosure checked for India, the US and the UK",
               "Brand briefs checked on every review",
               "Cites only verified official pages",
-              "English and हिंदी, up to 30 minutes",
+              "English and five Indian languages, up to 30 minutes",
               "Auto-deletes videos after 72 hours by default",
             ].map((t) => (
               <li key={t} className="flex items-center gap-2">
@@ -434,7 +434,7 @@ const AUDIENCES: { icon: LucideIcon; t: string; d: string; points: string[] }[] 
     icon: ChartLine,
     t: "Finance and health creators",
     d: "The categories regulators are watching most closely.",
-    points: ["Flags 'guaranteed' returns and cure claims", "Qualification-disclosure reminders", "Hindi and English"],
+    points: ["Flags 'guaranteed' returns and cure claims", "Qualification-disclosure reminders", "English and Indian languages"],
   },
 ];
 

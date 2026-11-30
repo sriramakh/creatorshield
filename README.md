@@ -242,7 +242,15 @@ assertions. Existing analyses without declarations remain supported.
 
 Disclosure checks reject negated or uncertain wording, flag late/buried caption labels,
 and check named sponsors separately. Accepted wording includes Ad, Advertisement,
-Sponsored, Collaboration, Partnership, Employee, Free gift, Affiliate and Hindi labels.
+Sponsored, Collaboration, Partnership, Employee, Free gift, Affiliate, Hindi labels and the word
+for "advertisement" in Tamil, Telugu, Malayalam and Kannada (each with its "not" denial).
+
+Review languages: English, Hindi, Tamil, Telugu, Malayalam and Kannada (`backend/app/languages.py`).
+Speech is transcribed by Whisper in the chosen language and on-screen text is read with the
+matching Tesseract pack plus English. Rule-based keyword checks for claims and community-guideline
+wording are written for English and Hindi; in the other languages the AI review covers them.
+Whisper `small` is weaker on Tamil, Telugu, Malayalam and Kannada than on Hindi; use `medium`
+(`WHISPER_MODEL`) if those languages matter and the server has the memory.
 The opening-caption check uses an 80-character review heuristic; it is not a legal
 threshold or a measurement of the platform's actual caption truncation.
 

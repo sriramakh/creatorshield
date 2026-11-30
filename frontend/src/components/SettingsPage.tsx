@@ -1,5 +1,6 @@
 "use client";
 
+import { LanguageSelect } from "@/components/LanguageSelect";
 import { CircleCheck, CircleX, Monitor, Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, errorMessage, type Health, type Language, type WorkspaceSettings } from "@/lib/api";
@@ -8,7 +9,6 @@ import { useWorkspace } from "@/lib/workspace";
 import { MarketPicker } from "./creator/MarketPicker";
 import { MODE_OPTIONS } from "./OnboardingDialog";
 import { PageContainer } from "./shell/AppShell";
-import { LANGUAGE_OPTIONS } from "@/lib/reviewForm";
 import { Badge, Button, Callout, ErrorNotice, Field, Input, PageHeader, RadioCards, Section, SegmentedControl, Select, Skeleton, useToast } from "./ui";
 
 type Draft = Pick<WorkspaceSettings, "mode" | "display_name" | "default_platform" | "default_markets" | "default_language">;
@@ -129,7 +129,7 @@ export function SettingsPage() {
             </div>
             <div className="space-y-1.5">
               <div className="text-[13px] font-medium text-ink">Default spoken language</div>
-              <SegmentedControl label="Default spoken language" value={draft.default_language} onChange={(v: Language) => set("default_language", v)} options={LANGUAGE_OPTIONS} />
+              <LanguageSelect label="Default spoken language" value={draft.default_language} onChange={(v: Language) => set("default_language", v)} />
             </div>
           </div>
         )}

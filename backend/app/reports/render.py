@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from app import markets as market_registry
+from app.languages import LANGUAGE_NAMES
 from app.platforms import PLATFORM_NAMES
 from app.reports.sections import section_for
 from app.schemas import AnalysisOut
@@ -21,7 +22,6 @@ _env = Environment(
     lstrip_blocks=True,
 )
 
-LANGUAGE_NAMES = {"en": "English", "hi": "Hindi"}
 TYPE_LABELS = {
     "observed_evidence": "Observed evidence",
     "suspected_violation": "Suspected issue",

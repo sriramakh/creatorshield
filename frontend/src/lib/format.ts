@@ -1,6 +1,13 @@
 import type { Confidence, FindingType, Severity } from "./api";
 
-export const LANGUAGE_LABEL: Record<string, string> = { en: "English", hi: "Hindi" };
+export const LANGUAGE_LABEL: Record<string, string> = {
+  en: "English",
+  hi: "Hindi",
+  ta: "Tamil",
+  te: "Telugu",
+  ml: "Malayalam",
+  kn: "Kannada",
+};
 
 export const SEVERITY_ORDER: Severity[] = ["critical", "high", "medium", "low", "info"];
 

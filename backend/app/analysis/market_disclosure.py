@@ -118,7 +118,7 @@ def _kind(raw: str) -> str:
     text = " ".join(raw.casefold().lstrip("#").split())
     if text.startswith(("paid partnership", "paidpartnership")):
         return "paid_partnership"
-    if text.startswith(("ad", "विज्ञापन")):
+    if text.startswith(("ad", "विज्ञापन", "விளம்பரம்", "ప్రకటన", "പരസ്യം", "ಜಾಹೀರಾತು")):
         return "ad"
     if text.startswith(("sponsored", "प्रायोजित")):
         return "sponsored"

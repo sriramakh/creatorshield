@@ -1,10 +1,11 @@
 "use client";
 
+import { LanguageSelect } from "@/components/LanguageSelect";
 import { useRouter } from "next/navigation";
 import { Camera, CircleCheck, Upload, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { api, errorMessage, isAbortError, uploadAnalysis, type Language, type MarketId, type Platform, type QuickCheckRequest } from "@/lib/api";
-import { LANGUAGE_OPTIONS, parseHashtags, REVIEW_DRAFT_KEY, type ReviewDraft } from "@/lib/reviewForm";
+import { parseHashtags, REVIEW_DRAFT_KEY, type ReviewDraft } from "@/lib/reviewForm";
 import { useWorkspace } from "@/lib/workspace";
 import { BriefPicker } from "./creator/BriefPicker";
 import { LiveCaptionFeedback } from "./creator/LiveCaptionFeedback";
@@ -22,7 +23,6 @@ import {
   Progress,
   RadioCards,
   Section,
-  SegmentedControl,
   Skeleton,
   Textarea,
   useToast,
@@ -351,7 +351,7 @@ export function UploadForm() {
               <div className="text-[13px] font-medium text-ink" id="upload-language">
                 Spoken language
               </div>
-              <SegmentedControl label="Spoken language" value={language} onChange={setLanguage} options={LANGUAGE_OPTIONS} />
+              <LanguageSelect label="Spoken language" value={language} onChange={setLanguage} />
             </div>
           </div>
         </Section>

@@ -10,7 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 Platform = Literal["youtube_shorts", "youtube_video", "instagram_reels", "tiktok"]
 Market = Literal["IN", "US", "UK"]
-Language = Literal["en", "hi"]
+# Keep in step with app/languages.py (tests check the two agree).
+Language = Literal["en", "hi", "ta", "te", "ml", "kn"]
 
 # Categories the AI review may use.
 AICategory = Literal[

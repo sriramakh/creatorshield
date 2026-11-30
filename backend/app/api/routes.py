@@ -24,6 +24,7 @@ from pydantic import ValidationError
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+from app import languages as language_registry
 from app.analysis import caption_fix, market_disclosure, outcome
 from app.analysis.brief import MAX_ITEM_CHARS as BRIEF_MAX_ITEM_CHARS
 from app.analysis.brief import MAX_ITEMS as BRIEF_MAX_ITEMS
@@ -39,6 +40,7 @@ from app.api.creator import (
 from app.config import get_settings
 from app.db import get_db, get_engine
 from app.jobs import delete_analysis, enqueue_analysis, get_redis
+from app.languages import LANGUAGES
 from app.media.probe import MediaError, probe, validate_duration, validate_extension
 from app.models import Analysis, Finding
 from app.policies.kb import get_kb
@@ -58,7 +60,6 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 
 DB = Annotated[Session, Depends(get_db)]
-LANGUAGES = {"en", "hi"}
 MAX_CAPTION = 5000
 MAX_HASHTAGS = 100
 _HASHTAG_SPLIT = re.compile(r"[\s,]+")
@@ -224,6 +225,7 @@ def public_config() -> dict[str, Any]:
     """Non-secret configuration plus what the knowledge base makes available."""
     summary = get_settings().public_summary()
     summary["platforms"] = [p.public() for p in available_platforms().values()]
+    summary["languages"] = language_registry.public()
     summary["markets"] = [m.public() for m in available_markets().values()]
     summary["limits"] = {
         "caption_max": MAX_CAPTION,
@@ -264,7 +266,7 @@ def create_analysis(
     settings = get_settings()
     require_platform(platform)
     if language not in LANGUAGES:
-        raise HTTPException(422, "language must be en or hi.")
+        raise HTTPException(422, f"language must be one of: {', '.join(LANGUAGES)}.")
     if len(caption) > MAX_CAPTION:
         raise HTTPException(422, f"Caption must be at most {MAX_CAPTION} characters.")
     try:

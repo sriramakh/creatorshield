@@ -16,7 +16,9 @@ from app.analysis.textnorm import normalise
 
 _WORDS = (
     r"advertisement(?:\s+feature)?|advertising|advert|ad|collaboration|partnership|employee|"
-    r"free\s+gift|affiliate|विज्ञापन|प्रायोजित"
+    r"free\s+gift|affiliate|विज्ञापन|प्रायोजित|"
+    # "Advertisement" in Tamil, Telugu, Malayalam and Kannada.
+    r"விளம்பரம்|ప్రకటన|പരസ്യം|ಜಾಹೀರಾತು"
 )
 # Pictographs, dingbats and the emoji variation selector.
 _EMOJI = "[\U0001f000-\U0001faff☀-➿⬀-⯿️]"
@@ -30,7 +32,8 @@ _NOT_PERSONAL = (
 LABEL = re.compile(
     r"(?<!\w)(?:#(?:ad|advertisement|advertisementfeature|advertising|advert|sponsored|"
     r"collab|collaboration|partner|"
-    r"partnership|employee|affiliate|paidpartnership|विज्ञापन|प्रायोजित)(?!\w)|"
+    r"partnership|employee|affiliate|paidpartnership|विज्ञापन|प्रायोजित|"
+    r"விளம்பரம்|ప్రకటన|പരസ്യം|ಜಾಹೀರಾತು)(?!\w)|"
     r"paid\s+partnership(?!\w)|sponsored(?!\w)|"
     # "Ad: ..." or "Ad - ...", but not a hyphenated word such as "ad-free".
     rf"(?:{_WORDS})(?!\w)(?=\s*[:|–—]|\s+-)|"
@@ -65,7 +68,10 @@ _POST_NEGATION = re.compile(
     r"\s*[)!.]*\s*$",
     re.I,
 )
-_HINDI_DENIAL = re.compile(r"\s*(?:नहीं|नही)(?!\w)")
+# Indic languages put "not" after the noun: "विज्ञापन नहीं", "விளம்பரம் இல்லை", "ప్రకటన కాదు",
+# "പരസ്യം അല്ല", "ಜಾಹೀರಾತು ಅಲ್ಲ". Fused forms ("പരസ്യമല്ല") never match a label in the first place.
+# The lookahead also treats Indic vowel signs (U+0900-U+0DFF) as part of the word.
+_INDIC_DENIAL = re.compile(r"\s*(?:नहीं|नही|இல்லை|కాదు|లేదు|അല്ല|ഇല്ല|ಅಲ್ಲ|ಇಲ್ಲ)(?![\wऀ-෿])")
 _QUESTION_START = re.compile(
     r"^\s*(?:(?:so|wait|but|and|ok|okay)\s*,?\s+)?(?:is|was|are|were|am|do|does|did|who|what|"
     r"why|how|can|could|would|should|will|isn't|wasn't|whether)\b",
@@ -126,7 +132,7 @@ def _denied(text: str, sentence: re.Match[str], body: str, match: re.Match[str])
     """The label is denied, uncertain or asked as a question rather than asserted."""
     return bool(
         NEGATION.search(_prefix(body, match.start()))
-        or _HINDI_DENIAL.match(body, match.end())
+        or _INDIC_DENIAL.match(body, match.end())
         or _POST_NEGATION.fullmatch(body, match.end())
         or _is_question(text, sentence, body, match.end())
     )

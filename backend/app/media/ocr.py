@@ -8,7 +8,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-TESS_LANGS = {"en": "eng", "hi": "hin+eng"}
+from app.languages import TESS_LANGS
 
 
 @dataclass
