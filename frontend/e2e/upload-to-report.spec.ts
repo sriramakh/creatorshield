@@ -41,7 +41,7 @@ test("upload with markets and a brief, live caption feedback, verdict banner, fi
   await expect(page.getByText("sample_promo_en.mp4")).toBeVisible();
   await expect(page.getByText(/27\.0s/)).toBeVisible();
   await page.getByRole("radio", { name: /Instagram Reels/ }).click();
-  await page.getByRole("radio", { name: "English", exact: true }).click();
+  await page.getByLabel("Spoken language").selectOption("en");
 
   // Markets: India is the workspace default here; add the UK.
   const markets = page.getByRole("group", { name: "Audience markets" });

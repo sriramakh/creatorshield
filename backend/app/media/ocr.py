@@ -20,15 +20,26 @@ class OcrResult:
     mean_confidence: float
 
 
-def ocr_image(image: Path, language: str, tesseract_cmd: str = "tesseract") -> tuple[str, float]:
-    """Return (text, mean word confidence 0-100). Low-confidence words are dropped."""
+def ocr_image_checked(
+    image: Path, language: str, tesseract_cmd: str = "tesseract"
+) -> tuple[str, float] | None:
+    """(text, mean confidence), or None when Tesseract did not run successfully.
+
+    ("", 0.0) means Tesseract ran and found no confident text, which is a valid result;
+    None (timeout, non-zero exit, missing binary or language pack) is a failure.
+    """
     try:
         proc = _run_tesseract(image, language, tesseract_cmd)
-    except subprocess.TimeoutExpired:
-        return "", 0.0
+    except (subprocess.TimeoutExpired, OSError):
+        return None
     if proc.returncode != 0:
-        return "", 0.0
+        return None
     return _parse_tsv(proc.stdout)
+
+
+def ocr_image(image: Path, language: str, tesseract_cmd: str = "tesseract") -> tuple[str, float]:
+    """Return (text, mean word confidence 0-100). Low-confidence words are dropped."""
+    return ocr_image_checked(image, language, tesseract_cmd) or ("", 0.0)
 
 
 def _run_tesseract(
@@ -73,16 +84,28 @@ def _parse_tsv(stdout: str) -> tuple[str, float]:
     return " ".join(words), round(mean, 1)
 
 
-def ocr_frames(
+def ocr_frames_with_status(
     frames: list[tuple[str, float, Path]], language: str, tesseract_cmd: str = "tesseract"
-) -> list[OcrResult]:
+) -> tuple[list[OcrResult], int]:
+    """OCR every frame. Returns (deduplicated results, number of frames OCR failed on)."""
     results: list[OcrResult] = []
     seen: set[str] = set()
+    failed = 0
     for frame_id, ts, path in frames:
-        text, conf = ocr_image(path, language, tesseract_cmd)
+        read = ocr_image_checked(path, language, tesseract_cmd)
+        if read is None:
+            failed += 1
+            continue
+        text, conf = read
         norm = " ".join(text.lower().split())
         if len(norm) < 3 or norm in seen:
             continue
         seen.add(norm)
         results.append(OcrResult(f"O{len(results) + 1}", frame_id, ts, text, conf))
-    return results
+    return results, failed
+
+
+def ocr_frames(
+    frames: list[tuple[str, float, Path]], language: str, tesseract_cmd: str = "tesseract"
+) -> list[OcrResult]:
+    return ocr_frames_with_status(frames, language, tesseract_cmd)[0]

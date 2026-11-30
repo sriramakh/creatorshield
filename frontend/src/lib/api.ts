@@ -40,6 +40,9 @@ export interface Evidence {
   source: string;
   ref_id: string;
   detail: string;
+  /** Verbatim words from the cited item, present only when checked against the content. */
+  quote?: string | null;
+  quote_verified?: boolean | null;
   timestamp: number | null;
   url?: string;
 }
@@ -168,8 +171,22 @@ export interface Analysis extends AnalysisSummary {
   brief: BriefInput | null;
   brief_check: BriefCheck | null;
   readiness: Readiness | null;
+  /** What extraction could read; null for imports and older reviews. */
+  coverage?: Coverage | null;
   caption_fix: CaptionFix | null;
   market_disclosure: MarketDisclosure | null;
+}
+
+export interface CoverageStep {
+  status: "ok" | "none" | "partial" | "failed" | "disabled";
+  detail: string;
+}
+
+export interface Coverage {
+  transcript?: CoverageStep;
+  frames?: CoverageStep;
+  ocr?: CoverageStep;
+  complete: boolean;
 }
 
 // ---------------------------------------------------------------------------- creator features
@@ -239,7 +256,8 @@ export type BriefItemKind = "must_say" | "must_not_say" | "required_hashtag" | "
 export interface BriefCheck {
   brand: string;
   name: string;
-  scope: "video" | "caption_only";
+  /** partial: the video was reviewed but speech or on-screen text could not be read. */
+  scope: "video" | "partial" | "caption_only";
   items: {
     kind: BriefItemKind;
     text: string;

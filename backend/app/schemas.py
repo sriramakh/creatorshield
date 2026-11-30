@@ -75,7 +75,12 @@ SEVERITY_ORDER: dict[str, int] = {"critical": 0, "high": 1, "medium": 2, "low": 
 class AIEvidence(BaseModel):
     source: EvidenceSource
     ref_id: str = Field(description="ID of the referenced item, e.g. T3, F5, O2, CAPTION, HASHTAGS")
-    detail: str = Field(description="Short quote or description of what is observed")
+    detail: str = Field(description="Your description of what is observed (not a quote)")
+    # Required but nullable so strict structured-output schemas accept it.
+    quote: str | None = Field(
+        description="Exact words copied from the referenced transcript segment, OCR text, "
+        "caption or hashtags (use ... to skip words); null for frames and METADATA"
+    )
 
 
 class AIFinding(BaseModel):
@@ -219,6 +224,8 @@ class AnalysisOut(AnalysisSummaryOut):
     # Derived when the review is read (app.analysis.readiness / caption_fix /
     # market_disclosure); never stored.
     readiness: dict[str, Any] | None = None
+    # Which extraction steps succeeded (app.media.coverage); None for imports and older reviews.
+    coverage: dict[str, Any] | None = None
     caption_fix: dict[str, Any] | None = None
     market_disclosure: dict[str, Any] | None = None
     updated_at: datetime

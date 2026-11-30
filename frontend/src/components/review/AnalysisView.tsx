@@ -611,6 +611,17 @@ function ReviewDashboard({ analysis, onReload }: { analysis: Analysis; onReload:
           No AI model was called. Findings marked “AI review” are not a real assessment. Rule-based findings are real.
         </Callout>
       )}
+      {analysis.coverage && !analysis.coverage.complete && (
+        <Callout tone="warning" title="Incomplete review: some of the video could not be read">
+          {(["transcript", "frames", "ocr"] as const)
+            .map((k) => analysis.coverage?.[k])
+            .filter((s) => s && s.status !== "ok" && s.status !== "none")
+            .map((s) => s!.detail)
+            .join(" ")}{" "}
+          Finding nothing in the parts that were read does not mean the content is clear, so the verdict is at best “Review
+          before posting”.
+        </Callout>
+      )}
       {!analysis.mock_mode && analysis.ai_status === "skipped" && (
         <Callout tone="warning" title="AI review did not run: rule-based checks only">
           {analysis.ai_status_detail}

@@ -41,6 +41,7 @@ from app.config import get_settings
 from app.db import get_db, get_engine
 from app.jobs import delete_analysis, enqueue_analysis, get_redis
 from app.languages import LANGUAGES
+from app.media import coverage as media_coverage
 from app.media.probe import MediaError, probe, validate_duration, validate_extension
 from app.models import Analysis, Finding
 from app.policies.kb import get_kb
@@ -96,6 +97,7 @@ def serialize(analysis: Analysis) -> AnalysisOut:
     data.findings = findings
     data.finding_count = sum(1 for f in findings if f.finding_type != "cannot_check")
     data.markets = outcome.markets_of(analysis)
+    data.coverage = media_coverage.of(analysis.extraction)
     if analysis.status == "completed":
         data.readiness = outcome.readiness_of(analysis)
         data.readiness_verdict = data.readiness["verdict"]

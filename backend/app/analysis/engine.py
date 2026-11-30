@@ -29,6 +29,7 @@ from app.config import Settings, get_settings
 from app.db import get_sessionmaker
 from app.integrations.common import IntegrationError
 from app.integrations.importer import prepare_import, prepare_owner_review
+from app.media import coverage as media_coverage
 from app.media.extract import run_extraction
 from app.media.probe import MediaError, MediaInfo, probe
 from app.media.working_copy import make_working_copy, needs_working_copy
@@ -344,6 +345,7 @@ def _run(
     notes: list[str] = []
     result: ProviderResult | None = None
     ai_findings: list[FindingDraft] = []
+    discarded: list[dict[str, Any]] = []
     try:
         provider = provider or get_provider(settings)
         analysis.ai_provider, analysis.ai_model = provider.name, provider.model
@@ -369,6 +371,9 @@ def _run(
             duration=duration,
             is_mock=result.is_mock,
             markets=markets,
+            caption=analysis.caption,
+            hashtags=list(analysis.hashtags or []),
+            diagnostics=discarded,
         )
         analysis.ai_status = "mock" if result.is_mock else "completed"
         analysis.ai_status_detail = None
@@ -389,6 +394,12 @@ def _run(
         log.exception("AI review failed unexpectedly for analysis %s", analysis.id)
         analysis.ai_status, analysis.ai_status_detail = "failed", AI_UNEXPECTED_FAILURE
         result, ai_findings, notes = None, [], []
+
+    if discarded:
+        # Kept for debugging only: never shown as findings, scored or used for readiness.
+        extraction = {**extraction, "ai_validation": {"discarded": discarded}}
+        analysis.extraction = extraction
+        log.info("analysis %s: %d uncited AI finding(s) discarded", analysis.id, len(discarded))
 
     if result is not None:
         drafts = merge_findings(drafts, ai_findings)
@@ -432,7 +443,8 @@ def _run(
     limitations.extend(STANDARD_LIMITATIONS)
     limitations.append(market_limitation(markets))
     limitations.extend(import_notes)
-    limitations.extend(extraction.get("warnings", []))
+    gaps = media_coverage.gaps(media_coverage.of(extraction))
+    limitations.extend(w for w in extraction.get("warnings", []) if w not in gaps)
     limitations.extend((analysis.provenance or {}).get("warnings", []))
     transcript: dict[str, Any] = extraction.get("transcript") or {}
     prob = transcript.get("language_probability")
@@ -445,6 +457,13 @@ def _run(
             f"({analysis.ai_status}); findings are rule-based only.",
         )
     limitations.extend(notes)
+    if gaps:
+        limitations.insert(
+            0,
+            "This review is incomplete. "
+            + " ".join(gaps)
+            + " The verdict cannot be better than 'Review before posting'.",
+        )
     cross_check = extraction.get("cross_check") or {}
     if cross_check.get("file_matches_post") == "no":
         limitations.insert(

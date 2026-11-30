@@ -121,6 +121,14 @@ rule checks → OpenAI structured output → validation/merge → dashboard/repo
 | Merge folded a disclosure finding into a health-claim finding (one shared transcript line) | live run review | stricter matching + regression test |
 | Model marked a suspected high-severity finding as not needing review | live run review | suspected/licensing findings always require review |
 
+## Coverage, evidence grounding and citation discard (2026-11-30)
+
+No paid APIs: fake transcriber and fake AI provider; real ffmpeg, frame sampling and Tesseract on a generated 4 s clip.
+
+- `tests/test_coverage.py` (18): readiness capped at "review" for every failed/partial/disabled step; silence and no audio stay complete; a blocker still wins; prompt says "SPEECH NOT TRANSCRIBED" / "ON-SCREEN TEXT NOT READ" and lists `extraction_coverage`; OCR failure is not "no text"; brief items stay "unverified". End to end: **transcription failure + AI with no findings → "Review before posting"**, coverage row warns, first limitation and report banner say the review is incomplete; the same clip with real silence → "ready"; an uncited critical AI finding never reaches findings, risk or verdict while the brand-brief finding and "cannot check" notes remain, and the discarded item is kept in diagnostics.
+- `tests/test_validation.py` (28): invented, wrong-platform, wrong-market and all-removed citations discard the finding (with diagnostics); **fabricated quote on a real segment with a timestamp outside it** → quote removed and never shown, suspected, low confidence, human review, time = the segment's; verified quotes (ellipsis, punctuation, case, crossing into the next segment), wrong-segment quotes, changed or partial words, caption/OCR/hashtag quotes, source/ID mismatch, model-only timestamps ignored.
+- Full suite: 572 passed (ruff, ruff format, mypy clean). Frontend: tsc, eslint, build; Playwright 9 passed, 1 skipped (connected accounts, needs the fake platform server).
+
 ## Not tested / limitations of this test pass
 
 - Real creator videos (only synthetic, project-owned samples were used) — accuracy on real-world content is **unmeasured**; no precision/recall evaluation exists yet.

@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from typing import Any, Literal
 
+from app.media import coverage as media_coverage
 from app.reports.sections import section_for
 
 Verdict = Literal["ready", "review", "fix_first"]
@@ -108,8 +109,12 @@ def build_readiness(
     analysis_mode: str = "full_video",
     brief_check: dict[str, Any] | None = None,
     caption_only: bool = False,
+    coverage: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Verdict + checklist from findings and what the review could see."""
+    """Verdict + checklist from findings and what the review could see.
+
+    ``coverage`` is the extraction's record of which steps succeeded (app.media.coverage).
+    """
     everything = list(findings)
     open_findings = [f for f in everything if is_open(f)]
     groups: dict[str, list[Any]] = {
@@ -204,6 +209,20 @@ def build_readiness(
             }
         )
     else:
+        if analysis_mode in _FULL_MODES and coverage is not None:
+            # Extraction failures must never read as "nothing found": a review that could not
+            # read speech, frames or on-screen text is at best "Review before posting".
+            complete = media_coverage.is_complete(coverage)
+            checklist.append(
+                {
+                    "key": "coverage",
+                    "label": "Video content read",
+                    "status": "pass" if complete else "warn",
+                    "detail": media_coverage.summary(coverage),
+                    "finding_ids": [],
+                    "gaps": media_coverage.failed_steps(coverage),
+                }
+            )
         if analysis_mode not in _FULL_MODES:
             checklist.append(
                 {
@@ -233,11 +252,15 @@ def build_readiness(
     blockers = sum(1 for c in checklist if c["status"] == "fail")
     warnings = sum(1 for c in checklist if c["status"] == "warn")
     needs_human = any(_get(f, "requires_human_review") for f in open_findings)
-    verdict: Verdict = "fix_first" if blockers else "review" if warnings or needs_human else "ready"
+    incomplete = not caption_only and not media_coverage.is_complete(coverage)
+    verdict: Verdict = (
+        "fix_first" if blockers else "review" if warnings or needs_human or incomplete else "ready"
+    )
     return {
         "verdict": verdict,
         "headline": VERDICT_HEADLINE[verdict],
         "blockers": blockers,
         "warnings": warnings,
         "checklist": checklist,
+        "coverage_complete": media_coverage.is_complete(coverage),
     }

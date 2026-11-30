@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app import markets as market_registry
 from app.analysis.readiness import build_readiness, is_open, readiness_group
 from app.config import get_settings
+from app.media import coverage as media_coverage
 from app.models import Analysis, AnalysisStat
 
 
@@ -31,6 +32,7 @@ def readiness_of(analysis: Analysis) -> dict[str, Any]:
         ai_status=analysis.ai_status,
         analysis_mode=analysis.analysis_mode,
         brief_check=analysis.brief_check,
+        coverage=media_coverage.of(analysis.extraction),
     )
 
 

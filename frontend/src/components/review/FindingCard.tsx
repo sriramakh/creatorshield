@@ -152,6 +152,7 @@ export function FindingCard({
                         </span>
                       )}
                       <span className="min-w-0 pt-0.5 text-ink-2">
+                        {e.quote && e.quote_verified && <q className="mr-1.5 font-medium text-ink">{e.quote}</q>}
                         {e.detail}
                         {href && (
                           <a href={href} target="_blank" rel="noopener noreferrer" className="ml-1.5 inline-flex items-center gap-1 font-medium break-all text-accent hover:underline">

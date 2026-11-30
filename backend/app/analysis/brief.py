@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.analysis.disclosure import OPENING_CHARS
 from app.analysis.textnorm import normalise
+from app.media import coverage as media_coverage
 from app.schemas import FindingDraft
 
 MAX_ITEMS = 20
@@ -200,7 +201,11 @@ def run_brief_checks(
 ) -> tuple[dict[str, Any], list[FindingDraft]]:
     """Compare content with a brief. Returns (summary for the checklist, findings)."""
     texts = _texts(caption, hashtags, extraction)
-    video_read = analysis_mode in _VIDEO_MODES
+    # "Missing" / "not said" needs the whole video to have been read: if speech or on-screen
+    # text could not be extracted, an item not found elsewhere stays "unverified".
+    video_read = analysis_mode in _VIDEO_MODES and media_coverage.is_complete(
+        media_coverage.of(extraction)
+    )
     brand = brief.brand or brief.name or "the brand"
     items: list[dict[str, Any]] = []
     findings: list[FindingDraft] = []
@@ -368,7 +373,11 @@ def run_brief_checks(
     summary = {
         "brand": brief.brand,
         "name": brief.name,
-        "scope": "video" if video_read else "caption_only",
+        "scope": "video"
+        if video_read
+        else "partial"
+        if analysis_mode in _VIDEO_MODES
+        else "caption_only",
         "items": items,
         "met": met,
         "total": len(items),

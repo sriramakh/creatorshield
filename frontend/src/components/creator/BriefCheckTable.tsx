@@ -31,6 +31,7 @@ export function BriefCheckTable({ check, onSeek }: { check: BriefCheck; onSeek?:
         {check.brand && <> for {check.brand}</>}
         {check.unverified > 0 && <> · {check.unverified} can only be confirmed in the video</>}
         {check.scope === "caption_only" && <> · caption only, the video was not read</>}
+        {check.scope === "partial" && <> · speech or on-screen text could not be read, so items only found there are not checked</>}
       </p>
       <div className="scroll-thin overflow-x-auto rounded-[8px] border border-line">
         <table className="w-full text-[13px]">

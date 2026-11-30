@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
 from app.media.probe import MediaError, input_args, media_timeout
+
+log = logging.getLogger(__name__)
 
 _PTS_RE = re.compile(r"pts_time:([0-9.]+)")
 
@@ -127,15 +130,29 @@ def sample_frames(
     interval: float,
     max_frames: int,
     width: int,
-) -> list[Frame]:
+) -> tuple[list[Frame], int]:
+    """Sample frames. Returns (frames, number of frames that could not be extracted).
+
+    A frame that fails is skipped rather than failing the review; the caller records the
+    shortfall as incomplete coverage. Scene detection failing falls back to uniform sampling.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
-    scenes = detect_scene_changes(video, threshold, timeout=media_timeout(duration))
+    try:
+        scenes = detect_scene_changes(video, threshold, timeout=media_timeout(duration))
+    except MediaError:
+        log.warning("scene detection failed; sampling uniformly")
+        scenes = []
     frames: list[Frame] = []
+    failed = 0
     for i, (ts, reason) in enumerate(choose_timestamps(duration, scenes, interval, max_frames)):
         # Seeking exactly to a scene cut can land on the last frame of the
         # previous shot; nudge forward slightly.
         seek = min(ts + 0.05, max(duration - 0.05, 0)) if reason == "scene_change" else ts
         path = out_dir / f"F{i + 1}.jpg"
-        extract_frame(video, seek, path, width)
+        try:
+            extract_frame(video, seek, path, width)
+        except (MediaError, subprocess.TimeoutExpired, OSError):
+            failed += 1
+            continue
         frames.append(Frame(id=f"F{i + 1}", timestamp=round(ts, 2), reason=reason, path=path))
-    return frames
+    return frames, failed

@@ -85,6 +85,9 @@
   <p><strong>{{ line.label }}.</strong> {{ line.detail }}</p>
   {% endfor %}
   {% endif %}
+  {% if a.coverage and not a.coverage.complete %}
+  <div class="banner warn">INCOMPLETE REVIEW — {% for step in ["transcript", "frames", "ocr"] %}{% if a.coverage[step] and a.coverage[step].status not in ["ok", "none"] %}{{ a.coverage[step].detail }} {% endif %}{% endfor %}No issues found in this report cannot mean the content is clear, so the verdict is at best “Review before posting”.</div>
+  {% endif %}
   {% if a.mock_mode %}
   <div class="banner mock">MOCK MODE — AI findings in this report are placeholders produced without calling an AI model. They are not a real assessment.</div>
   {% elif a.ai_status != "completed" %}
@@ -131,7 +134,7 @@
     <div>{{ f.explanation }}</div>
     {% if f.evidence %}
     <div class="label">Evidence</div>
-    <ul class="ev">{% for e in f.evidence %}<li><code>{{ e.ref_id }}</code>{% if e.timestamp is not none %} @ {{ e.timestamp|ts }}{% endif %} — {{ e.detail }}</li>{% endfor %}</ul>
+    <ul class="ev">{% for e in f.evidence %}<li><code>{{ e.ref_id }}</code>{% if e.timestamp is not none %} @ {{ e.timestamp|ts }}{% endif %} — {% if e.quote and e.quote_verified %}“{{ e.quote }}” {% endif %}{{ e.detail }}</li>{% endfor %}</ul>
     {% endif %}
     {% if f.context_exception %}<div class="label">Context consideration</div><div>{{ f.context_exception }}</div>{% endif %}
     <div class="label">Suggested fix</div><div>{{ f.suggested_action }}</div>
@@ -169,7 +172,7 @@
 
   {% if a.brief_check %}
   <h2 id="brand-brief">Brand brief{% if a.brief_check.brand %}: {{ a.brief_check.brand }}{% endif %} ({{ a.brief_check.met }} of {{ a.brief_check.total }} met)</h2>
-  <p class="note">Your own record of what the sponsor asked for, compared with the caption, hashtags, speech and on-screen text. A contract check, not a policy check; it is not counted in the risk indicator.{% if a.brief_check.scope != "video" %} The video itself was not read, so lines that must be said in the video are marked not checked.{% endif %}</p>
+  <p class="note">Your own record of what the sponsor asked for, compared with the caption, hashtags, speech and on-screen text. A contract check, not a policy check; it is not counted in the risk indicator.{% if a.brief_check.scope == "partial" %} Speech or on-screen text could not be read, so lines that would only appear there are marked not checked.{% elif a.brief_check.scope != "video" %} The video itself was not read, so lines that must be said in the video are marked not checked.{% endif %}</p>
   <table><tr><th>Requirement</th><th>What</th><th>Result</th></tr>
   {% for i in a.brief_check["items"] %}<tr><td>{{ {"must_say": "Must say", "must_not_say": "Must not say", "required_hashtag": "Required hashtag", "required_mention": "Required mention", "competitor": "Competitor not to name", "required_disclosure": "Required disclosure"}[i.kind] }}</td><td>{{ i.text }}</td><td><strong>{{ {"met": "Met", "missing": "Not found", "violated": "Found", "unverified": "Not checked"}[i.status] }}</strong></td></tr>{% endfor %}
   </table>
