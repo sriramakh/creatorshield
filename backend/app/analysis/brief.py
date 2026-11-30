@@ -316,7 +316,9 @@ def run_brief_checks(
     caption_only = [t for t in texts if t.source in {"caption", "hashtags"}]
     missing_mentions = []
     for handle in brief.required_mentions:
-        pattern = re.compile(rf"(?<![\w@])@{re.escape(handle)}(?![\w.])", re.IGNORECASE)
+        # A dot ends the handle unless another handle character follows: "@brand." ends a
+        # sentence, while "@brand.co" is a different account.
+        pattern = re.compile(rf"(?<![\w@])@{re.escape(handle)}(?!\w|\.\w)", re.IGNORECASE)
         hits = _find(pattern, caption_only)
         if hits:
             record("required_mention", f"@{handle}", "met", hits)

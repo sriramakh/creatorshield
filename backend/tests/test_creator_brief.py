@@ -98,6 +98,23 @@ def test_hashtags_and_mentions_come_from_caption_or_hashtag_field() -> None:
 @pytest.mark.parametrize(
     ("caption", "status"),
     [
+        ("Paid partnership with @hydraplus. Post-run reset", "met"),  # sentence-ending full stop
+        ("Thanks @hydraplus!", "met"),
+        ("Thanks @hydraplus", "met"),  # end of caption
+        ("(with @hydraplus)", "met"),
+        ("Shop @hydraplus.co today", "missing"),  # a different account
+        ("Thanks @hydraplus_in", "missing"),
+        ("Thanks @hydraplus.official.", "missing"),
+    ],
+)
+def test_mention_ends_at_punctuation_not_inside_longer_handle(caption: str, status: str) -> None:
+    summary, _ = run_brief_checks(BriefSpec(required_mentions=["hydraplus"]), caption, [], {})
+    assert _items(summary, "required_mention") == {"@hydraplus": status}
+
+
+@pytest.mark.parametrize(
+    ("caption", "status"),
+    [
         ("#ad Loving my new serum", "met"),
         ("Loving my new serum " + "x" * 90 + " #ad", "missing"),
         ("Loving my new serum", "missing"),
