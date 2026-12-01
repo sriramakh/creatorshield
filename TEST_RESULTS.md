@@ -129,6 +129,12 @@ No paid APIs: fake transcriber and fake AI provider; real ffmpeg, frame sampling
 - `tests/test_validation.py` (28): invented, wrong-platform, wrong-market and all-removed citations discard the finding (with diagnostics); **fabricated quote on a real segment with a timestamp outside it** → quote removed and never shown, suspected, low confidence, human review, time = the segment's; verified quotes (ellipsis, punctuation, case, crossing into the next segment), wrong-segment quotes, changed or partial words, caption/OCR/hashtag quotes, source/ID mismatch, model-only timestamps ignored.
 - Full suite: 572 passed (ruff, ruff format, mypy clean). Frontend: tsc, eslint, build; Playwright 9 passed, 1 skipped (connected accounts, needs the fake platform server).
 
+## Disabled transcription and the incomplete-review banner (2026-12-01)
+
+- `tests/test_coverage.py` (now 21): **`STT_PROVIDER=none` on a clip with an audio track + AI with no findings → "Review before posting"**; transcript coverage "disabled", warning checklist row, first limitation and report banner say the review is incomplete, the prompt says "speech recognition is turned off", and no transcriber is requested. Control: a clip with **no audio track** and STT off stays complete and "ready". The regression fails on the previous code.
+- `frontend/e2e/incomplete-review.spec.ts` (3): the review page is served a mocked analysis response (Playwright `page.route`, no upload, no extraction, no AI call). Failed speech coverage shows the "Incomplete review" banner with the step's explanation, omits completed steps and shows the "Review before posting" verdict; a disabled step is listed; complete coverage shows no banner. Removing the banner from the component makes the banner tests fail.
+- Full suite: 575 passed (ruff on `app` and `tests`, ruff format, mypy clean). Frontend: tsc, eslint; Playwright 12 passed, 1 skipped.
+
 ## Not tested / limitations of this test pass
 
 - Real creator videos (only synthetic, project-owned samples were used) — accuracy on real-world content is **unmeasured**; no precision/recall evaluation exists yet.

@@ -123,6 +123,19 @@ def test_prompt_says_transcription_failed_instead_of_silence() -> None:
     assert '"extraction_coverage"' in text and '"status": "failed"' in text
 
 
+def test_prompt_says_transcription_is_turned_off() -> None:
+    text = _prompt(
+        {
+            "transcript": {"segments": [], "disabled": True},
+            "frames": [],
+            "ocr": [],
+            "coverage": cov(transcript="disabled"),
+        }
+    )
+    assert "SPEECH NOT TRANSCRIBED: speech recognition is turned off" in text
+    assert "(no speech detected)" not in text
+
+
 def test_prompt_keeps_no_speech_for_real_silence() -> None:
     text = _prompt({"transcript": {"segments": []}, "frames": [], "ocr": [], "coverage": cov()})
     assert "(no speech detected)" in text and "NOT TRANSCRIBED" not in text
@@ -206,6 +219,33 @@ def plain_clip(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return out
 
 
+@pytest.fixture(scope="module")
+def mute_clip(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """4 s of a flat colour with no audio track at all."""
+    out = tmp_path_factory.mktemp("cov") / "mute.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=0x334455:s=540x960:d=4:r=25",
+            "-an",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            str(out),
+        ],
+        check=True,
+    )
+    return out
+
+
 @pytest.fixture
 def client() -> Iterator[TestClient]:
     with TestClient(app) as c:
@@ -254,7 +294,13 @@ class BrokenTranscriber:
         raise RuntimeError("model file missing")
 
 
-def _upload(client: TestClient, clip: Path, **extra: str) -> dict[str, Any]:
+def _no_transcriber(settings: Any) -> Any:
+    raise AssertionError("a transcriber was requested although STT_PROVIDER=none")
+
+
+def _upload(
+    client: TestClient, clip: Path, name: str = "plain.mp4", **extra: str
+) -> dict[str, Any]:
     form = {
         "platform": "youtube_shorts",
         "language": "en",
@@ -264,9 +310,7 @@ def _upload(client: TestClient, clip: Path, **extra: str) -> dict[str, Any]:
     }
     form.update(extra)
     with clip.open("rb") as fh:
-        res = client.post(
-            "/api/analyses", files={"file": ("plain.mp4", fh, "video/mp4")}, data=form
-        )
+        res = client.post("/api/analyses", files={"file": (name, fh, "video/mp4")}, data=form)
     assert res.status_code == 202, res.text
     body = client.get(f"/api/analyses/{res.json()['id']}").json()
     assert body["status"] == "completed", body.get("error_message")
@@ -354,3 +398,53 @@ def test_uncited_ai_finding_never_reaches_findings_score_or_verdict(
     assert record["title"] == "Dangerous act shown" and record["severity"] == "critical"
     assert set(record["removed_citations"]) == {"YT-MADE-UP-7", "META-CS-VIOLENCE"}
     assert any("without a valid policy citation" in line for line in a["limitations"])
+
+
+@pytest.mark.slow
+def test_disabled_transcription_then_empty_ai_answer_is_not_ready(
+    client: TestClient, plain_clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: STT_PROVIDER=none on a video with audio must not read as silence."""
+    provider = FakeProvider()
+    monkeypatch.setattr(get_settings(), "stt_provider", "none")
+    monkeypatch.setattr(extract_module, "get_transcriber", _no_transcriber)
+    monkeypatch.setattr(engine, "get_provider", lambda settings: provider)
+    a = _upload(client, plain_clip)
+
+    assert a["ai_status"] == "completed"
+    assert all(f["source"] != "ai" for f in a["findings"])
+    assert a["coverage"]["transcript"]["status"] == "disabled"
+    assert a["coverage"]["complete"] is False
+    assert a["extraction"]["transcript"].get("disabled") is True
+    assert a["readiness"]["verdict"] == "review"
+    row = next(c for c in a["readiness"]["checklist"] if c["key"] == "coverage")
+    assert row["status"] == "warn" and "speech recognition is turned off" in row["detail"]
+    assert a["limitations"][0].startswith("This review is incomplete.")
+    assert any(
+        "Spoken claims, disclosures and wording were not reviewed" in x for x in a["limitations"]
+    )
+    prompt = "\n".join(getattr(p, "text", "") for p in provider.payload.parts)  # type: ignore[union-attr]
+    assert "SPEECH NOT TRANSCRIBED: speech recognition is turned off" in prompt
+    assert "(no speech detected)" not in prompt
+    html = client.get(f"/api/analyses/{a['id']}/report.html").text
+    assert "INCOMPLETE REVIEW" in html and "speech recognition is turned off" in html
+
+
+@pytest.mark.slow
+def test_no_audio_track_stays_complete_when_transcription_is_off(
+    client: TestClient, mute_clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nothing to transcribe is complete coverage whether or not STT is configured."""
+    monkeypatch.setattr(get_settings(), "stt_provider", "none")
+    monkeypatch.setattr(extract_module, "get_transcriber", _no_transcriber)
+    monkeypatch.setattr(engine, "get_provider", lambda settings: FakeProvider())
+    a = _upload(client, mute_clip, name="mute.mp4")
+
+    assert a["coverage"]["transcript"] == {"status": "none", "detail": "No audio track"}
+    assert a["coverage"]["complete"] is True
+    assert a["readiness"]["verdict"] == "ready", (
+        [(c["key"], c["status"], c["detail"]) for c in a["readiness"]["checklist"]],
+        [(f["title"], f["finding_type"], f["severity"]) for f in a["findings"]],
+    )
+    html = client.get(f"/api/analyses/{a['id']}/report.html").text
+    assert "INCOMPLETE REVIEW" not in html

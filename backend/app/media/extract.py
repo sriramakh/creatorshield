@@ -53,7 +53,8 @@ def run_extraction(
         except (MediaError, subprocess.TimeoutExpired, OSError) as exc:
             log.warning("audio extraction failed: %s", type(exc).__name__)
             failure = "the audio track could not be extracted"
-        if failure is None:
+        transcription_off = settings.stt_provider == "none"
+        if failure is None and not transcription_off:
             stage("transcribing", 25)
             try:
                 t = get_transcriber(settings).transcribe(wav, language)
@@ -61,7 +62,17 @@ def run_extraction(
             except Exception as exc:  # STT failure should not sink the whole analysis
                 log.exception("transcription failed")
                 failure = f"speech recognition failed ({type(exc).__name__})"
-        if failure is None:
+        if failure is None and transcription_off:
+            # Switched off in configuration: the audio exists but nobody listened to it,
+            # which is not the same as silence.
+            transcript = {"provider": "none", "segments": [], "disabled": True}
+            transcript_cov = coverage.step(
+                "disabled",
+                "Speech was not checked: speech recognition is turned off. Spoken claims, "
+                "disclosures and wording were not reviewed.",
+            )
+            result["warnings"].append(transcript_cov["detail"])
+        elif failure is None:
             n = len(transcript["segments"])
             transcript_cov = coverage.step(
                 "ok",

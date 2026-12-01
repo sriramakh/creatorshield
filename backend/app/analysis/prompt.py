@@ -236,13 +236,19 @@ def build_prompt(
         )
 
     segs = (extraction.get("transcript") or {}).get("segments", [])
+    stt_why = (
+        "speech recognition is turned off"
+        if ((cov or {}).get("transcript") or {}).get("status") == "disabled"
+        else "speech recognition did not produce a result"
+    )
     seg_lines = [
         f"{s['id']} [{s['start']:.2f}-{s['end']:.2f}s]: "
         f"{_clean(s['text'], boundary, MAX_SEGMENT_CHARS)}"
         for s in segs
     ] or [
-        "(SPEECH NOT TRANSCRIBED: speech recognition did not produce a result. The video may "
-        "contain speech you cannot see. This is not silence; list speech under 'unassessable'.)"
+        f"(SPEECH NOT TRANSCRIBED: {stt_why}. The video has an audio track that may "
+        "contain speech you cannot see. This is not silence; list speech under "
+        "'unassessable'.)"
         if not coverage.step_ok(cov, "transcript")
         else "(no speech detected)"
     ]
