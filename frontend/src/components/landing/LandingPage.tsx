@@ -73,7 +73,7 @@ function Hero() {
         <div>
           <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[12px] font-medium text-ink-2">
             <span className="size-1.5 rounded-full bg-success-solid" aria-hidden />
-            Pre-publication review for Shorts and Reels
+            Pre-publication review for Shorts, Reels and TikTok
           </span>
           <h1 className="mt-6 text-[40px] leading-[44px] font-[650] tracking-tight text-ink sm:text-[56px] sm:leading-[60px]">
             Years to build.
@@ -81,7 +81,7 @@ function Hero() {
             <span className="text-accent">One upload to lose.</span>
           </h1>
           <p className="mt-6 max-w-xl text-[17px] leading-7 text-ink-2">
-            {BRAND.name} checks your video and caption against official YouTube and Instagram rules and the advertising guidance of
+            {BRAND.name} checks your video and caption against official YouTube, Instagram and TikTok rules and the advertising guidance of
             the markets you post to, then gives one verdict: fix first, review, or no issues found by these checks. It reads the full
             transcript, sampled key frames, on-screen text and the caption, and shows what to fix,{" "}
             <span className="font-medium text-ink">down to the second</span> wherever the evidence is in the video.

@@ -210,7 +210,7 @@ def test_rights_proof_has_its_own_smaller_cap(client: TestClient, no_storage: No
 
 def test_body_under_the_cap_reaches_the_handler(client: TestClient) -> None:
     body, ctype = _multipart(1024)
-    body = body.replace(b"youtube_shorts", b"tiktok")
+    body = body.replace(b"youtube_shorts", b"snapchat")
     r = client.post(
         "/api/analyses", content=body, auth=AUTH, headers={"Origin": ORIGIN, "Content-Type": ctype}
     )

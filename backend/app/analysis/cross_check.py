@@ -20,7 +20,7 @@ _MIN_TOKENS = 8
 _DURATION_FLOOR_SECONDS = 1.5
 _DURATION_RATIO = 0.08
 
-TIKTOK_SPAM_RULES: list[str] = []
+TIKTOK_SPAM_RULES: list[str] = ["TT-CG-FAKE-ENGAGEMENT"]
 # Misleading-metadata rule per platform family.
 SPAM_RULES = {
     "youtube": ["YT-CG-SPAM"],

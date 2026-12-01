@@ -222,15 +222,15 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Does this replace YouTube's own Checks?",
-    a: `No. Use both. YouTube's checks look for Content ID matches and ad suitability after you upload. ${BRAND.name} runs before you upload, on Instagram as well as YouTube, and also covers community guidelines, sponsorship disclosure, claims and your own licences.`,
+    a: `No. Use both. YouTube's checks look for Content ID matches and ad suitability after you upload. ${BRAND.name} runs before you upload, on Instagram and TikTok as well as YouTube, and also covers community guidelines, sponsorship disclosure, claims and your own licences.`,
   },
   {
     q: "Where do the policy citations come from?",
-    a: "From a versioned library of rules, each written from an official YouTube, Instagram or Meta page, or a regulator’s page for the markets you select (India, the US, the UK), read and dated. The AI can only cite rules in that library; anything else is thrown away. Regulator guidance is advisory.",
+    a: "From a versioned library of rules, each written from an official YouTube, Instagram, Meta or TikTok page, or a regulator’s page for the markets you select (India, the US, the UK), read and dated. The AI can only cite rules in that library; anything else is thrown away. Regulator guidance is advisory.",
   },
   {
     q: "Do you scrape or download my posts?",
-    a: "No. You upload a file, or connect your own account through the official Instagram and YouTube APIs. YouTube does not allow its videos to be downloaded, so for YouTube you attach your own copy.",
+    a: "No. You upload a file, or connect your own account through the official Instagram and YouTube APIs. YouTube does not allow its videos to be downloaded, so for YouTube you attach your own copy. For TikTok, upload the file you are about to post.",
   },
   {
     q: "What happens to my video?",

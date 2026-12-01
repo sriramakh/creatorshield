@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app import markets as market_registry
 from app import platforms as platform_registry
-from app.analysis import caption_fix, market_disclosure
+from app.analysis import caption_fix, market_disclosure, tiktok
 from app.analysis.brief import BriefSpec, run_brief_checks
 from app.analysis.deterministic import has_promo_signals, run_deterministic_checks
 from app.analysis.readiness import build_readiness
@@ -234,6 +234,7 @@ def quick_check(body: QuickCheckRequest, db: DB) -> dict[str, Any]:
         "market_disclosure": market_disclosure.assess(body.caption, markets),
         "brief_check": brief_check,
         "not_checked": NOT_CHECKED,
+        "platform_notes": tiktok.platform_notes(platform, markets),
         "policy_kb_version": kb().version,
     }
 

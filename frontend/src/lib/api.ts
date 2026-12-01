@@ -17,6 +17,8 @@ export type RiskLevel = "low" | "moderate" | "elevated" | "high";
 export type Source = "upload" | "instagram" | "youtube";
 export type AnalysisMode = "full_video" | "caption_thumbnail" | "metadata_only" | "cross_checked";
 export type ConnectedPlatform = "instagram" | "youtube";
+/** Platform families a rights-ledger record can be limited to. */
+export type LedgerPlatform = ConnectedPlatform | "tiktok";
 
 /** Declared commercial relationship (backend/app/schemas.py SponsorshipInput). */
 export type SponsorshipRelationship = "unknown" | "none" | "paid" | "gifted" | "affiliate" | "employment" | "other";
@@ -291,6 +293,8 @@ export interface QuickCheckResponse {
   market_disclosure: MarketDisclosure;
   brief_check: BriefCheck | null;
   not_checked: string[];
+  /** Notes about selected markets the platform does not reach (e.g. TikTok in India). */
+  platform_notes?: string[];
   policy_kb_version: string;
 }
 
@@ -468,7 +472,7 @@ export interface RightsRecord {
   kind_label: string;
   counterparty: string;
   match_terms: string[];
-  platforms: ConnectedPlatform[];
+  platforms: LedgerPlatform[];
   client_label: string | null;
   valid_from: string | null;
   valid_until: string | null;
@@ -526,6 +530,8 @@ export interface PlatformInfo {
   family: string;
   description: string;
   short_form: boolean;
+  /** Audience markets where the platform cannot be used, with the reason to show. */
+  unavailable_in?: Partial<Record<MarketId, string>>;
 }
 
 export interface MarketInfo {

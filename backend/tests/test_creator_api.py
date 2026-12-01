@@ -46,9 +46,11 @@ def upload(client: TestClient, path: Path, **data: str):  # type: ignore[no-unty
 def test_config_lists_platforms_and_markets_that_have_rules(client: TestClient) -> None:
     config = client.get("/api/config").json()
     platforms = {p["id"]: p for p in config["platforms"]}
-    assert set(platforms) == {"youtube_shorts", "youtube_video", "instagram_reels"}
-    # TikTok has no verified rules in the knowledge base, so it is not offered.
-    assert "tiktok" not in platforms
+    assert set(platforms) == {"youtube_shorts", "youtube_video", "instagram_reels", "tiktok"}
+    assert platforms["tiktok"]["family"] == "tiktok"
+    # TikTok is blocked in India; the config says so for the form to show.
+    assert "29 June 2020" in platforms["tiktok"]["unavailable_in"]["IN"]
+    assert platforms["instagram_reels"]["unavailable_in"] == {}
     assert platforms["youtube_video"]["family"] == "youtube"
     assert [m["id"] for m in config["markets"]] == ["IN", "US", "UK"]
     assert config["default_markets"] == ["IN"]
@@ -64,7 +66,7 @@ def test_policy_library_holds_the_market_packs(client: TestClient) -> None:
     assert by_platform["us_advisory"] == 9
     assert by_platform["uk_advisory"] == 8
     assert by_platform["india_advisory"] == 5
-    assert "tiktok" not in by_platform
+    assert by_platform["tiktok"] == 27
 
 
 # ---- instant caption check ---------------------------------------------------
@@ -144,9 +146,8 @@ def test_shorthand_labels_are_named_in_the_finding() -> None:
 
 
 def test_quick_check_rejects_unknown_platform_and_market(client: TestClient) -> None:
-    bad_platform = client.post("/api/quick-check", json={"platform": "tiktok", "caption": "hi"})
+    bad_platform = client.post("/api/quick-check", json={"platform": "snapchat", "caption": "hi"})
     assert bad_platform.status_code == 422
-    assert "youtube_shorts, youtube_video or instagram_reels" in bad_platform.text
     bad_market = client.post(
         "/api/quick-check", json={"platform": "youtube_shorts", "caption": "hi", "markets": ["FR"]}
     )
@@ -290,12 +291,14 @@ def test_workspace_settings_defaults_and_updates(client: TestClient) -> None:
     # The workspace default is used when a check does not choose markets.
     assert check(client)["markets"] == ["US", "UK"]
 
-    assert client.put("/api/settings", json={"default_platform": "tiktok"}).status_code == 422
+    assert client.put("/api/settings", json={"default_platform": "snapchat"}).status_code == 422
     assert client.put("/api/settings", json={"default_markets": ["FR"]}).status_code == 422
     assert client.put("/api/settings", json={"default_markets": []}).status_code == 422
     assert client.put("/api/settings", json={"mode": "enterprise"}).status_code == 422
     # A rejected update changes nothing.
     assert client.get("/api/settings").json()["default_platform"] == "youtube_video"
+    # TikTok is offered, so it can be the default.
+    assert client.put("/api/settings", json={"default_platform": "tiktok"}).status_code == 200
 
 
 # ---- full review with markets and a brief ------------------------------------
@@ -386,7 +389,7 @@ def test_upload_rejects_bad_markets_brief_and_platform(
     assert upload(client, sample_promo_en, brief="not json").status_code == 422
     assert upload(client, sample_promo_en, brief="[1]").status_code == 422
     assert upload(client, sample_promo_en, brief_id="nope").status_code == 422
-    assert upload(client, sample_promo_en, platform="tiktok").status_code == 422
+    assert upload(client, sample_promo_en, platform="snapchat").status_code == 422
     too_long = '{"must_say": ["' + "x" * 201 + '"]}'
     assert upload(client, sample_promo_en, brief=too_long).status_code == 422
     assert client.get("/api/analyses").json() == []

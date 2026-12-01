@@ -10,7 +10,7 @@ A platform is only offered when the policy knowledge base holds rules for it
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 Family = Literal["youtube", "instagram", "tiktok"]
@@ -28,6 +28,8 @@ class PlatformInfo:
     # Short vertical video; drives Shorts/Reels-specific notes.
     short_form: bool
     disclosure_setting: str
+    # Audience markets where the platform cannot be used, with the reason to show.
+    unavailable_in: dict[str, str] = field(default_factory=dict)
 
     def public(self) -> dict[str, Any]:
         return {
@@ -37,6 +39,7 @@ class PlatformInfo:
             "family": self.family,
             "description": self.description,
             "short_form": self.short_form,
+            "unavailable_in": dict(self.unavailable_in),
         }
 
 
@@ -79,9 +82,16 @@ PLATFORMS: dict[str, PlatformInfo] = {
             "TikTok",
             "tiktok",
             frozenset({"tiktok"}),
-            "Community Guidelines and branded-content rules",
+            "Community Guidelines, branded-content and Creator Rewards rules",
             True,
             "TikTok's content disclosure setting",
+            unavailable_in={
+                "IN": (
+                    "TikTok is not available in India: the Government of India blocked it on "
+                    "29 June 2020 (TikTok's own notice at tiktok.com/in/about). A TikTok post "
+                    "will not reach viewers in India."
+                )
+            },
         ),
     )
 }

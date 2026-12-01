@@ -19,6 +19,7 @@ const POLICY_PLATFORM_LABEL: Record<string, string> = {
   youtube: "YouTube",
   instagram: "Instagram",
   meta_all: "Meta",
+  tiktok: "TikTok",
   india_advisory: "India · ASCI",
   uk_advisory: "UK advisory",
   us_advisory: "US advisory",

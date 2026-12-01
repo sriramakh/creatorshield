@@ -2,7 +2,7 @@
 
 import { CircleCheck, Clock, Download, Plus, Scale, Search, Trash } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { api, errorMessage, type ConnectedPlatform, type RightsKind, type RightsRecord } from "@/lib/api";
+import { api, errorMessage, type LedgerPlatform, type RightsKind, type RightsRecord } from "@/lib/api";
 import { fmtDay } from "@/lib/format";
 import { useWorkspace } from "@/lib/workspace";
 import { PageContainer } from "./shell/AppShell";
@@ -62,9 +62,10 @@ const KINDS: { value: RightsKind; label: string; help: string; placeholder: stri
   },
 ];
 
-const PLATFORMS: { value: ConnectedPlatform; label: string }[] = [
+const PLATFORMS: { value: LedgerPlatform; label: string }[] = [
   { value: "youtube", label: "YouTube" },
   { value: "instagram", label: "Instagram" },
+  { value: "tiktok", label: "TikTok" },
 ];
 
 const RECORD_STATUS: Record<RightsRecord["status"], { label: string; tone: BadgeTone; icon: typeof CircleCheck }> = {
@@ -80,7 +81,7 @@ const EMPTY = {
   kind: "creator_permission" as RightsKind,
   counterparty: "",
   matchTerms: "",
-  platforms: [] as ConnectedPlatform[],
+  platforms: [] as LedgerPlatform[],
   clientLabel: "",
   validFrom: "",
   validUntil: "",
@@ -364,7 +365,7 @@ function AddRecordDrawer({ open, onOpenChange, onAdded }: { open: boolean; onOpe
               />
             ))}
           </div>
-          <p className="text-[12px] text-ink-3">Leave both unticked to cover all platforms.</p>
+          <p className="text-[12px] text-ink-3">Leave all unticked to cover every platform.</p>
         </fieldset>
         {agency && (
           <Field label="Client or account" hint="Optional. The record applies only to reviews with this client label.">

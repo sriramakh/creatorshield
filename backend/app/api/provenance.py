@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 DB = Annotated[Session, Depends(get_db)]
 
-PLATFORM_KEYS = {"youtube", "instagram"}
+PLATFORM_KEYS = {"youtube", "instagram", "tiktok"}
 _PROOF_TYPES = {
     b"%PDF": ("application/pdf", ".pdf"),
     b"\x89PNG": ("image/png", ".png"),
@@ -206,7 +206,7 @@ def create_right(
         raise HTTPException(422, "Name the account, brand, label or licensor.")
     plats = [p.strip().lower() for p in platforms.split(",") if p.strip()]
     if any(p not in PLATFORM_KEYS for p in plats):
-        raise HTTPException(422, "platforms may contain youtube and/or instagram.")
+        raise HTTPException(422, "platforms may contain youtube, instagram and/or tiktok.")
     start, end = _date(valid_from, "valid_from"), _date(valid_until, "valid_until")
     if start and end and end < start:
         raise HTTPException(422, "valid_until is before valid_from.")

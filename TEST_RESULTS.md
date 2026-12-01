@@ -135,6 +135,14 @@ No paid APIs: fake transcriber and fake AI provider; real ffmpeg, frame sampling
 - `frontend/e2e/incomplete-review.spec.ts` (3): the review page is served a mocked analysis response (Playwright `page.route`, no upload, no extraction, no AI call). Failed speech coverage shows the "Incomplete review" banner with the step's explanation, omits completed steps and shows the "Review before posting" verdict; a disabled step is listed; complete coverage shows no banner. Removing the banner from the component makes the banner tests fail.
 - Full suite: 575 passed (ruff on `app` and `tests`, ruff format, mypy clean). Frontend: tsc, eslint; Playwright 12 passed, 1 skipped.
 
+## TikTok target (2026-12-01)
+
+- `tests/test_tiktok.py` (13): 27 TikTok rules on official tiktok.com hosts, scoped to TikTok only; every TikTok citation exists and applies, and every community-guideline pack has a TikTok rule; missing disclosure cites TT-CG-COMMERCIAL-DISCLOSURE / TT-BC-POLICY and names TikTok's content disclosure setting; a banned branded-content industry (detox tea) is high and TikTok-only; a declared sponsorship makes content commercial; a non-commercial mention (quitting vaping) is not flagged; restricted industries (beer) ask for a TikTok-approved brand; a banned phrase is not double-reported as restricted; Creator Rewards notes for short or sponsored videos (not on caption checks); India note only for TikTok with India selected; quick check and a full upload on TikTok cite only TT- rules.
+- Existing tests that expected TikTok to be rejected now use an unknown platform.
+- `frontend/e2e/tiktok.spec.ts` (2): the TikTok card on the review form and the India note (shown only with TikTok + India); the caption check flags detox-tea branded content on TikTok and not on Instagram.
+- Full suite: 588 passed (ruff, format, mypy clean). Frontend: tsc, eslint, build; Playwright 14 passed, 1 skipped.
+- Not tested: a live AI review of a TikTok video (no paid calls); TikTok's own pages were not reachable from this network, see DECISIONS #56.
+
 ## Not tested / limitations of this test pass
 
 - Real creator videos (only synthetic, project-owned samples were used) — accuracy on real-world content is **unmeasured**; no precision/recall evaluation exists yet.

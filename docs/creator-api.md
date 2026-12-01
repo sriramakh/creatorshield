@@ -27,9 +27,9 @@ Adds to the existing fields:
 }
 ```
 
-Render platform and market pickers from this, never from a hard-coded list. TikTok is defined
-in `app/platforms.py` but is not offered until its policy pages have been read into the
-knowledge base.
+Render platform and market pickers from this, never from a hard-coded list. Each platform has
+`unavailable_in`: audience markets it does not reach, with the sentence to show (TikTok lists
+India). `POST /api/quick-check` returns the same sentences in `platform_notes`.
 
 ## Markets
 

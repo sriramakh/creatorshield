@@ -156,7 +156,7 @@ def test_packs_cite_only_rules_that_exist_for_the_platform() -> None:
     from app.analysis.community_guidelines import PACKS
 
     kb = load_kb(get_settings().policy_kb_path)
-    assert kb.version == "2026.11.28"
+    assert kb.version == "2026.12.01"
     assert len([r for r in kb.rules if r.platform in {"youtube", "instagram", "meta_all"}]) == 41
     for rule_id in (
         "YT-CG-CHILD",

@@ -230,9 +230,16 @@ aids. The tool does not decide which country's rules govern a post, market packs
 and whether a specific post is adequately disclosed remains a human judgement. A suggested
 caption is a starting point to edit, not a clearance.
 
-TikTok is defined as a target in `backend/app/platforms.py` but is not offered: its policy
-pages could not be read when the market packs were added, and a platform is only offered when
-the knowledge base holds rules for it.
+### TikTok
+
+TikTok is a review target with 27 rules (`TT-*`) from its Community Guidelines, Branded Content
+Policy, Intellectual Property Policy and Creator Rewards Program page. Besides the shared checks
+(disclosure, claims, community guidelines, watermarks, licensing), TikTok reviews flag
+commercial content that names an industry TikTok bans from branded content (high) or only
+allows for TikTok-approved brands through TikTok One (low), and add an informational note when
+a video would not earn Creator Rewards (under one minute, or sponsored). TikTok is blocked in
+India, so a TikTok review that selects India says the post will not reach viewers there; the
+form shows the same note. Account import is YouTube and Instagram only: upload the TikTok file.
 
 ### Sponsored-content review
 

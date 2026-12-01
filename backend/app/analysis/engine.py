@@ -12,7 +12,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from app import markets as market_registry
-from app.analysis import outcome
+from app.analysis import outcome, tiktok
 from app.analysis.brief import BriefSpec, run_brief_checks
 from app.analysis.cross_check import build_cross_check
 from app.analysis.deterministic import run_deterministic_checks
@@ -440,6 +440,7 @@ def _run(
 
     limitations = list(MODE_LIMITATIONS.get(analysis.analysis_mode, []))
     limitations.extend(length_notes(analysis.platform, analysis.duration_seconds))
+    limitations.extend(tiktok.platform_notes(analysis.platform, markets))
     limitations.extend(STANDARD_LIMITATIONS)
     limitations.append(market_limitation(markets))
     limitations.extend(import_notes)

@@ -104,7 +104,7 @@ export function OnboardingDialog() {
             value={platform ?? settings.default_platform}
             onChange={setPlatform}
             options={platforms.map((p) => ({ value: p.id, title: p.label, description: p.description }))}
-            className="sm:grid-cols-3"
+            className="sm:grid-cols-2"
           />
         </div>
         {error && (

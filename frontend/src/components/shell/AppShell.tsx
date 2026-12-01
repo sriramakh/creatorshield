@@ -204,7 +204,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </main>
           <footer className="hidden border-t border-line px-6 py-4 text-[12px] text-ink-3 md:block">
             {BRAND.name} gives automated, heuristic guidance. It is not legal advice, is not affiliated with YouTube, Google,
-            Instagram or Meta, and cannot guarantee any platform enforcement outcome.
+            Instagram, Meta or TikTok, and cannot guarantee any platform enforcement outcome.
           </footer>
         </div>
       </div>

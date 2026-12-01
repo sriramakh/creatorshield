@@ -50,7 +50,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
         <div className="mx-auto flex max-w-[1200px] flex-col gap-4 px-4 py-10 text-[13px] text-ink-3 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
           <p className="max-w-2xl leading-5">
             {BRAND.name} gives automated, heuristic guidance only. It is not legal advice, is not affiliated with YouTube, Google,
-            Instagram or Meta, and cannot guarantee any platform enforcement outcome.
+            Instagram, Meta or TikTok, and cannot guarantee any platform enforcement outcome.
           </p>
           <div className="flex gap-4">
             <Link href="/policies" className="hover:text-ink">

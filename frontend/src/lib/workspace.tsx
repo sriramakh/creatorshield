@@ -31,6 +31,7 @@ const FALLBACK_LABEL: Record<string, string> = {
   youtube_shorts: "YouTube Shorts",
   youtube_video: "YouTube video",
   instagram_reels: "Instagram Reels",
+  tiktok: "TikTok",
 };
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {

@@ -338,14 +338,14 @@ export function UploadForm() {
                 value={platform}
                 onChange={setPlatform}
                 options={platforms.map((p) => ({ value: p.id, title: p.label, description: p.description }))}
-                className="sm:grid-cols-3"
+                className="sm:grid-cols-2"
               />
             ) : (
               <Skeleton className="h-20 w-full rounded-[10px]" />
             )}
             <div className="space-y-1.5">
               <div className="text-[13px] font-medium text-ink">Audience markets</div>
-              <MarketPicker value={markets} onChange={setMarkets} />
+              <MarketPicker value={markets} onChange={setMarkets} platform={platform} />
             </div>
             <div className="space-y-1.5">
               <div className="text-[13px] font-medium text-ink" id="upload-language">

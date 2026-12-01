@@ -11,6 +11,7 @@ const GROUPS = [
   { key: "youtube", label: "YouTube", applies: "YouTube Shorts" },
   { key: "meta_all", label: "Meta Community Standards", applies: "Instagram Reels" },
   { key: "instagram", label: "Instagram", applies: "Instagram Reels" },
+  { key: "tiktok", label: "TikTok", applies: "TikTok" },
 ];
 
 type Group = { key: string; label: string; applies: string; market?: boolean };

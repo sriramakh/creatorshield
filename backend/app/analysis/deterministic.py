@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app import markets as market_registry
-from app.analysis import market_disclosure
+from app.analysis import market_disclosure, tiktok
 from app.analysis.community_guidelines import is_finance_claim, run_community_guideline_checks
 from app.analysis.disclosure import caption_disclosure, disclosure_sentences
 from app.analysis.textnorm import normalise
@@ -21,12 +21,12 @@ from app.platforms import PLATFORMS
 from app.schemas import FindingDraft
 
 TIKTOK_RULES: dict[str, list[str]] = {
-    "disclosure": [],
-    "copyright": [],
+    "disclosure": ["TT-CG-COMMERCIAL-DISCLOSURE", "TT-BC-POLICY"],
+    "copyright": ["TT-IP-POLICY", "TT-CG-ORIGINALITY"],
     "hashtags": [],
-    "health_claims": [],
-    "reused": [],
-    "overview": [],
+    "health_claims": ["TT-CG-MISINFO", "TT-BC-POLICY"],
+    "reused": ["TT-CG-ORIGINALITY", "TT-CRP"],
+    "overview": ["TT-CG-OVERVIEW"],
 }
 US_RULES: dict[str, list[str]] = {
     "disclosure": ["US-FTC-DISCLOSURES-101", "US-FTC-FAQ-HOW", "US-FTC-GUIDES-255"],
@@ -326,6 +326,16 @@ def run_deterministic_checks(
     # 1b. A label that is clear in one market can be unclear in another ---------
     if disclosed:
         findings.extend(_market_label_findings(caption, markets, rules["disclosure"]))
+
+    # 1c. TikTok: industries its Branded Content Policy bans or restricts -------
+    if family == "tiktok":
+        commercial = bool(promo_hits or declared or disclosed)
+        findings.extend(tiktok.branded_content_checks(items, commercial=commercial))
+        findings.extend(
+            tiktok.rewards_notes(
+                duration=duration, commercial=commercial, analysis_mode=analysis_mode
+            )
+        )
 
     # 2. Strong efficacy / guarantee claims ----------------------------------
     # A finance "guaranteed returns" line is a community-guideline scam flag, not a

@@ -106,7 +106,7 @@ def test_ai_failure_still_returns_rule_based_report(
 def test_rejects_bad_inputs(
     client: TestClient, sample_promo_en: Path, long_video: Path, tmp_path: Path
 ) -> None:
-    assert upload(client, sample_promo_en, platform="tiktok").status_code == 422
+    assert upload(client, sample_promo_en, platform="snapchat").status_code == 422
     assert upload(client, sample_promo_en, language="fr").status_code == 422
     txt = tmp_path / "notes.txt"
     txt.write_text("hello")

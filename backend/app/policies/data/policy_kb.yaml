@@ -11,7 +11,7 @@
 #
 # To update: re-fetch each official_url, revise key_points, bump `version` and
 # `verified_on`. Never add a rule whose page has not been read.
-version: "2026.11.28"
+version: "2026.12.01"
 verified_on: 2026-10-21
 notes: >-
   Verified by fetching each official page on 2026-10-21, except where a rule's
@@ -24,8 +24,13 @@ notes: >-
   the official pages read that day; they apply only when a review selects that
   audience market. ftc.gov serves non-browser clients an error page, so those
   pages were read in a browser. Long pages were read in the sections the key
-  points summarise. No TikTok rules are included: tiktok.com could not be
-  reached to read them. help.instagram.com/477434105621119 (Instagram Community
+  points summarise. On 2026-12-01, TikTok rules were added. tiktok.com is
+  blocked in India, where this knowledge base is maintained, so the Community
+  Guidelines (version effective 2025-09-13) and the Creator Rewards Program page
+  were read in Internet Archive copies of the official pages captured between
+  January and March 2026; the Branded Content Policy (effective 2026-10-30) and
+  the Intellectual Property Policy were read on tiktok.com directly. Each rule's
+  official_url is the TikTok page itself. help.instagram.com/477434105621119 (Instagram Community
   Guidelines) now redirects to Meta's Community Standards; /fraud-scams/
   redirects to /prohibited-commercial-practices/. Facebook's "Original content
   guidelines" were excluded because they apply to Facebook, not Instagram.
@@ -557,6 +562,335 @@ rules:
       - "Instagram's copyright help covers what copyright protects, ownership, fair use and other exceptions, and reporting infringement."
       - "Rights holders can report unauthorised use of their work; reported content may be removed and repeated IP violations have consequences."
       - "Infringement can occur even when unintentional; laws vary by country."
+
+  # ------------------------------------------------------------------ TikTok
+  # Community Guidelines version released 2025-08-14, effective 2025-09-13. tiktok.com
+  # is blocked in India, where this was prepared, so the Community Guidelines and the
+  # Creator Rewards Program page were read in Internet Archive copies of the official
+  # pages (captured January-March 2026); the Branded Content Policy and the
+  # Intellectual Property Policy were read on tiktok.com itself.
+  - id: TT-CG-OVERVIEW
+    platform: tiktok
+    category: community_guidelines
+    title: TikTok Community Guidelines (overview)
+    official_title: Community Guidelines - Overview
+    official_url: https://www.tiktok.com/community-guidelines/en/overview
+    verified_on: 2026-12-01
+    key_points:
+      - "The guidelines apply to everyone and everything on TikTok and are grouped into Safety and Civility, Mental and Behavioral Health, Sensitive and Mature Themes, Integrity and Authenticity, Regulated Goods, Services and Commercial Activities, and Privacy and Security."
+      - "Each topic separates what is not allowed (removed), what is age-restricted (viewable by adults only), and what is ineligible for the For You feed (FYF)."
+      - "Content that is FYF-ineligible is not recommended, though it may still be found through search or the creator's profile."
+    quote: "when we identify content that falls under the “Not Allowed” rules in our Community Guidelines, we’ll remove it."
+
+  - id: TT-CG-VIOLENCE
+    platform: tiktok
+    category: violence
+    title: Violent and criminal behaviour; violent and hateful organisations
+    official_title: Community Guidelines - Safety and Civility
+    official_url: https://www.tiktok.com/community-guidelines/en/safety-civility
+    verified_on: 2026-12-01
+    key_points:
+      - "Not allowed: threatening or wishing to physically harm people, promoting or glorifying violence, promoting theft or destruction of property, and instructions for crimes that may harm people, animals or property."
+      - "Violent extremist entities, violent criminal organisations, hateful organisations and individuals who cause mass or serial violence may not be promoted, praised, supported or shown (people, symbols, speeches, manifestos); neutral references must make clear there is no intent to promote."
+      - "Allowed: documentary or educational content raising awareness, fiction or art that does not promote real-world violence, and criticism of violent behaviour."
+
+  - id: TT-CG-HATE
+    platform: tiktok
+    category: hate_harassment
+    title: Hate speech and hateful behaviour
+    official_title: Community Guidelines - Safety and Civility
+    official_url: https://www.tiktok.com/community-guidelines/en/safety-civility
+    verified_on: 2026-12-01
+    key_points:
+      - "Protected attributes include caste, disability, ethnicity, gender, gender identity, immigration status, national origin, race, religion, serious disease, sex, sexual orientation and tribe."
+      - "Not allowed: encouraging violence or discrimination against protected groups, supremacist claims and hateful conspiracies, hateful symbols, dehumanising comparisons, slurs, denying well-documented atrocities, deadnaming or misgendering, promoting 'conversion therapy', and in some regions insulting religion."
+      - "Stereotypes or insinuations that demean protected groups are FYF-ineligible and age-restricted."
+      - "Allowed: reclaiming slurs in non-degrading ways, policy discussion without hateful attacks, documentary or educational content, and criticism or satire of hate."
+
+  - id: TT-CG-YOUTH
+    platform: tiktok
+    category: child_safety
+    title: Youth sexual and physical abuse
+    official_title: Community Guidelines - Safety and Civility
+    official_url: https://www.tiktok.com/community-guidelines/en/safety-civility
+    verified_on: 2026-12-01
+    key_points:
+      - "Not allowed: child sexual abuse material (including AI-generated imagery), grooming, sextortion, sexual solicitation, sexualising or fetishising a young person, and neglect, endangerment or physical or emotional abuse of young people."
+      - "Content that could identify a young person who has experienced abuse is not allowed."
+      - "TikTok reports youth sexual exploitation to NCMEC; survivors' own stories and awareness content are allowed when they do not show abuse."
+
+  - id: TT-CG-HARASS
+    platform: tiktok
+    category: hate_harassment
+    title: Harassment and bullying
+    official_title: Community Guidelines - Safety and Civility
+    official_url: https://www.tiktok.com/community-guidelines/en/safety-civility
+    verified_on: 2026-12-01
+    key_points:
+      - "Not allowed: unwanted sexual comments, insulting someone's physical attributes, degrading victims of tragedy, wishing serious harm on someone, doxing, and inciting coordinated abuse."
+      - "Hostile and profane language or behaviour targeted at a private figure is FYF-ineligible and age-restricted."
+      - "More critical commentary is allowed about adult public figures than private figures, but doxing, sexual harassment, threats and hate are still removed. Everyone under 18 is a private figure."
+
+  - id: TT-CG-SELFHARM
+    platform: tiktok
+    category: dangerous_content
+    title: Suicide and self-harm
+    official_title: Community Guidelines - Mental and Behavioral Health
+    official_url: https://www.tiktok.com/community-guidelines/en/mental-behavioral-health
+    verified_on: 2026-12-01
+    key_points:
+      - "Not allowed: showing, promoting or giving instructions for suicide or self-harm, highly detailed descriptions of methods, hoaxes, and sharing plans."
+      - "Descriptions of acts, and documentary, educational or fictional content with detailed descriptions or non-graphic imagery, are FYF-ineligible and age-restricted."
+      - "Allowed: recovery stories without methods, prevention information and where to get help, and debunking suicide hoaxes."
+
+  - id: TT-CG-BODY-IMAGE
+    platform: tiktok
+    category: dangerous_content
+    title: Disordered eating, risky weight management and body image
+    official_title: Community Guidelines - Mental and Behavioral Health
+    official_url: https://www.tiktok.com/community-guidelines/en/mental-behavioral-health
+    verified_on: 2026-12-01
+    key_points:
+      - "Not allowed: promoting disordered eating, body-comparison trends, and trading or marketing weight-loss or muscle-gain products that pose serious health risks or are promoted with exaggerated or harmful claims."
+      - "FYF-ineligible and age-restricted: diets, exercises or products promising fast or dramatic results, restrictive low-calorie diets, weight-loss medications, promoting 'ideal' body types in unhealthy contexts, and showing or promoting cosmetic surgery or discussing it without the risks."
+      - "Allowed: sports and general fitness, medically necessary surgery or supervised interventions, religious fasting."
+
+  - id: TT-CG-DANGEROUS
+    platform: tiktok
+    category: dangerous_content
+    title: Dangerous activity and challenges
+    official_title: Community Guidelines - Mental and Behavioral Health
+    official_url: https://www.tiktok.com/community-guidelines/en/mental-behavioral-health
+    verified_on: 2026-12-01
+    key_points:
+      - "Not allowed: showing or promoting dangerous activity by non-professionals with visible or imminent significant physical harm (such as eating or drinking unsafe items) and risky driving, such as driving under the influence."
+      - "Activities that may lead to moderate physical harm are FYF-ineligible, restricted to adults and may carry a warning label."
+      - "Allowed: professionals in combat sports, extreme sports or stunts (with warning labels), ceremonial use of weapons, and documentary content that does not enable copycat behaviour."
+
+  - id: TT-CG-SEXUAL
+    platform: tiktok
+    category: sexual_content
+    title: Body exposure and sexualised behaviour
+    official_title: Community Guidelines - Sensitive and Mature Themes
+    official_url: https://www.tiktok.com/community-guidelines/en/sensitive-mature-themes
+    verified_on: 2026-12-01
+    key_points:
+      - "Not allowed: sexual activity, nudity (including illustrated), fetish content, facilitating sexual services, and significant body exposure, intimate kissing or sexualised framing involving young people."
+      - "Significant adult body exposure, and adults engaging in intimate kissing, sexually suggestive acts or sexualised framing, are FYF-ineligible and age-restricted. Creator intent is inferred from bios, hashtags, captions and sounds."
+      - "Allowed: everyday body exposure (swimwear at a pool), breastfeeding and cultural dress, sex education and reproductive health, and non-explicit documentary, educational or artistic content."
+
+  - id: TT-CG-GRAPHIC
+    platform: tiktok
+    category: violence
+    title: Shocking and graphic content; animal abuse
+    official_title: Community Guidelines - Sensitive and Mature Themes
+    official_url: https://www.tiktok.com/community-guidelines/en/sensitive-mature-themes
+    verified_on: 2026-12-01
+    key_points:
+      - "Not allowed: real-world torture, the moment of death, shootings, dead bodies, and graphic injury; showing or promoting animal abuse, neglect, poaching or staged animal fights."
+      - "FYF-ineligible and age-restricted: significant bleeding, fights that may cause injury, and graphic public-interest footage such as war or disasters."
+      - "FYF-ineligible: the build-up to a serious injury, fictional graphic violence, and graphic animal injury in documentary contexts."
+
+  - id: TT-CG-MISINFO
+    platform: tiktok
+    category: misinformation
+    title: Misinformation (including health)
+    official_title: Community Guidelines - Integrity and Authenticity
+    official_url: https://www.tiktok.com/community-guidelines/en/integrity-authenticity
+    verified_on: 2026-12-01
+    key_points:
+      - "Not allowed: misinformation that could cause significant harm, including health misinformation promoting unproven treatments that may be fatal or discouraging professional care for life-threatening conditions, climate-change denial, and harmful conspiracy theories."
+      - "FYF-ineligible: health misinformation that can cause moderate harm (such as false claims about treating the common cold), misuse of authoritative sources, out-of-context media on matters of public importance, and unverified claims about crises."
+      - "Allowed: personal opinions and personal medical experiences that do not promote misinformation or discourage professional care."
+
+  - id: TT-CG-ELECTIONS
+    platform: tiktok
+    category: misinformation
+    title: Civic and election integrity; paid political content
+    official_title: Community Guidelines - Integrity and Authenticity
+    official_url: https://www.tiktok.com/community-guidelines/en/integrity-authenticity
+    verified_on: 2026-12-01
+    key_points:
+      - "Not allowed: misinformation about how, when or where to vote, voter eligibility, election procedures or results; encouraging illegal voting or electoral interference."
+      - "Paid political advertising is not allowed, whether or not it is disclosed, including creators being paid to make branded political content. Suspected paid political advertising is FYF-ineligible."
+      - "Government, politician and political party accounts cannot use creator monetisation features."
+
+  - id: TT-CG-AIGC
+    platform: tiktok
+    category: synthetic_media
+    title: Edited media and AI-generated content (AIGC)
+    official_title: Community Guidelines - Integrity and Authenticity
+    official_url: https://www.tiktok.com/community-guidelines/en/integrity-authenticity
+    verified_on: 2026-12-01
+    key_points:
+      - "Creators must label AI-generated or significantly edited content showing realistic-looking people or scenes, using TikTok's AIGC label or a clear caption, sticker or watermark."
+      - "Labels are needed for face swaps, making someone appear to say what they did not, misleadingly adding or removing people or objects, and AI audio mimicking a real person's voice; not for colour correction, cropping, artistic styles like anime, or generic text-to-speech."
+      - "Not allowed even with a label: using private figures' likeness without consent, and AIGC that misleads on matters of public importance, such as fake news-source content or a public figure appearing to endorse a product or political stance."
+
+  - id: TT-CG-ORIGINALITY
+    platform: tiktok
+    category: originality
+    title: Unoriginal content and intellectual property
+    official_title: Community Guidelines - Integrity and Authenticity
+    official_url: https://www.tiktok.com/community-guidelines/en/integrity-authenticity
+    verified_on: 2026-12-01
+    key_points:
+      - "Only post content you created or have the right to share; content that violates copyrights, trademarks or other IP rights is removed."
+      - "FYF-ineligible: reused or unoriginal content posted without creative edits, such as clips that show someone else's watermark or logo, and low-quality or minimally edited content such as clips made only from GIFs."
+
+  - id: TT-CG-FAKE-ENGAGEMENT
+    platform: tiktok
+    category: spam_deception
+    title: Deceptive behaviour, spam and fake engagement
+    official_title: Community Guidelines - Integrity and Authenticity
+    official_url: https://www.tiktok.com/community-guidelines/en/integrity-authenticity
+    verified_on: 2026-12-01
+    key_points:
+      - "Not allowed: spam (automation, large amounts of irrelevant material, buying or selling engagement), impersonation without a clear fan or parody label in the display name, covert influence operations, and trading services that artificially boost followers, likes or reviews."
+      - "FYF-ineligible: tricking others into engagement, such as like-for-like promises, false incentives for gifting or following, and misleading claims meant to boost views or popularity."
+
+  - id: TT-CG-REGULATED
+    platform: tiktok
+    category: regulated_goods
+    title: Regulated goods and services
+    official_title: Community Guidelines - Regulated Goods, Services, and Commercial Activities
+    official_url: https://www.tiktok.com/community-guidelines/en/regulated-commercial-activities
+    verified_on: 2026-12-01
+    key_points:
+      - "Not allowed: trading, marketing or providing access to alcohol, tobacco, drugs and other regulated substances (including weight-loss or muscle-gain products), firearms and explosives, gambling and mystery-value products, counterfeits, engagement services, live or endangered animals, and hazardous items. Trade includes posting links, sharing contact details or directing people off-platform."
+      - "Not allowed: recreational drug use, young people gambling or using alcohol, tobacco, fireworks or weapons, and misusing everyday items to get intoxicated."
+      - "FYF-ineligible and age-restricted: cannabis and adult tobacco use, and in some regions gambling or firearms. FYF-ineligible in some regions: adults drinking alcohol."
+      - "In some regions, registered business accounts or TikTok Shop sellers that meet TikTok's standards may market alcohol, gambling, OTC drugs or prescription drugs."
+
+  - id: TT-CG-COMMERCIAL-DISCLOSURE
+    platform: tiktok
+    category: disclosure
+    title: Commercial disclosure and paid marketing
+    official_title: Community Guidelines - Regulated Goods, Services, and Commercial Activities
+    official_url: https://www.tiktok.com/community-guidelines/en/regulated-commercial-activities
+    verified_on: 2026-12-01
+    key_points:
+      - "Commercial content must be disclosed with TikTok's content disclosure setting: marketing your own business, product or service, and promoting or reviewing a third party's brand in exchange for money, goods or any other incentive."
+      - "Commercial content not disclosed with the setting is FYF-ineligible; TikTok may apply the setting itself or remove the post from the FYF, and repeated failure can lead to posting restrictions or an account ban."
+      - "Branded content must also follow the Branded Content Policy, Ads Creative Policy and Industry Entry Policy."
+    quote: "If you’re posting commercial content on TikTok, you must clearly disclose it using the content disclosure setting."
+
+  - id: TT-CG-SCAMS
+    platform: tiktok
+    category: spam_deception
+    title: Frauds and scams
+    official_title: Community Guidelines - Regulated Goods, Services, and Commercial Activities
+    official_url: https://www.tiktok.com/community-guidelines/en/regulated-commercial-activities
+    verified_on: 2026-12-01
+    key_points:
+      - "Not allowed: promoting or helping with scams, including fake investment offers and get-rich-quick schemes, phishing, job or transaction scams, teaching fraud, money muling, multi-level marketing, and trading fake currency or forged documents."
+
+  - id: TT-CG-PRIVACY
+    platform: tiktok
+    category: community_guidelines
+    title: Personal information
+    official_title: Community Guidelines - Privacy and Security
+    official_url: https://www.tiktok.com/community-guidelines/en/privacy-security
+    verified_on: 2026-12-01
+    key_points:
+      - "Not allowed: sharing high-risk personal information (home address, login details, payment information, identity numbers), even your own."
+      - "Moderate-risk information (contact details, date of birth, medical information, likeness, private communications) may be removed when it is likely to cause psychological harm."
+
+  - id: TT-CG-FYF
+    platform: tiktok
+    category: recommendations
+    title: For You feed eligibility standards
+    official_title: Community Guidelines - For You feed Eligibility Standards
+    official_url: https://www.tiktok.com/community-guidelines/en/fyf-standards
+    verified_on: 2026-12-01
+    key_points:
+      - "The FYF serves a broad audience, so content that may not be suitable for everyone is made ineligible for recommendation; the 'FYF Ineligible' sections of each guideline list what is left out."
+      - "FYF-ineligible videos can still be found through search or the creator's profile; creators can see in TikTok analytics whether a video was made ineligible."
+      - "TikTok avoids repeatedly recommending content such as extreme fitness or dieting, sexual suggestiveness, sadness or overgeneralised mental-health advice."
+
+  - id: TT-CG-PUBLIC-INTEREST
+    platform: tiktok
+    category: context_exceptions
+    title: Public interest exceptions
+    official_title: Community Guidelines - Enforcement
+    official_url: https://www.tiktok.com/community-guidelines/en/enforcement
+    verified_on: 2026-12-01
+    key_points:
+      - "Content that would otherwise violate may stay up as documentary, educational, medical or scientific, counterspeech, satirical or artistic content in the public interest."
+      - "Creators can make this clear with captions, stickers or voiceover; content kept under an exception may still be FYF-ineligible or carry a warning screen or context label."
+      - "No exception applies to content that could cause extreme harm, such as explicit imagery of abuse involving a young person."
+
+  - id: TT-CG-MONETIZATION
+    platform: tiktok
+    category: monetization
+    title: Monetization features
+    official_title: Community Guidelines - Accounts and Features
+    official_url: https://www.tiktok.com/community-guidelines/en/accounts-features
+    verified_on: 2026-12-01
+    key_points:
+      - "Monetisation features require being 18 or older, meeting entry criteria and following feature-specific rules and the Creator Code of Conduct; content that is FYF-ineligible may also be restricted from monetisation."
+      - "All commercial content must be disclosed using the content disclosure setting, and branded content must follow the Branded Content Policy, Ads Creative Policy and Industry Entry Policy."
+
+  - id: TT-BC-POLICY
+    platform: tiktok
+    category: disclosure
+    title: Branded content policy (disclosure and conduct)
+    official_title: Branded Content Policy
+    official_url: https://www.tiktok.com/legal/page/global/bc-policy/en
+    verified_on: 2026-12-01
+    key_points:
+      - "Branded content promotes or reviews a third-party brand in exchange for payment or any other incentive, including gifted products, paid posts, affiliate links or promo codes that earn commission, and brand-ambassador relationships."
+      - "When posting branded content the commercial content disclosure toggle must be enabled; TikTok then labels the post as branded content."
+      - "The product or service must be clear without viewers visiting the profile or links, for example named aloud or in the caption; claims must not be false, deceptive or misleading."
+      - "Branded content must not promote negative body image or an unhealthy relationship with food or exercise, encourage harmful behaviour, or exhort children to buy or pester parents."
+    quote: "When posting branded content, you must enable the commercial content disclosure toggle."
+
+  - id: TT-BC-PROHIBITED
+    platform: tiktok
+    category: regulated_goods
+    title: Industries banned from branded content
+    official_title: Branded Content Policy
+    official_url: https://www.tiktok.com/legal/page/global/bc-policy/en
+    verified_on: 2026-12-01
+    key_points:
+      - "Branded content may not promote: adult and sexual products; animals; cigarettes, tobacco, nicotine and vapes (including tobacco-free alternatives); drug-related products including CBD supplements; pyramid schemes, MLM, payday loans and get-rich-quick offers."
+      - "Also banned: medical institutions, treatments and devices (including nutritionists, online pharmacies and telehealth), therapy services, infant formula, teeth-whitening and hair-growth products, cosmetic clinics; paid political content; professional services (accounting, legal, immigration); weapons, knives, pepper spray and fireworks; weight-loss products and services (fat burners, appetite suppressants, detox teas); counterfeits."
+
+  - id: TT-BC-RESTRICTED
+    platform: tiktok
+    category: regulated_goods
+    title: Industries restricted in branded content
+    official_title: Branded Content Policy
+    official_url: https://www.tiktok.com/legal/page/global/bc-policy/en
+    verified_on: 2026-12-01
+    key_points:
+      - "Alcohol, dating apps, energy drinks, film and game trailers, financial services, over-the-counter and prescription medicines, vitamin supplements, condoms, cosmetic surgery, gambling and real-money games, and underwear are restricted."
+      - "Creators may promote restricted industries only when invited by a brand that has TikTok's explicit permission, a verified Business Account, and partners through TikTok One."
+      - "Restricted branded content is shown only in the market where it was posted and may be age-restricted (for example alcohol to 18+ in the UK and 21+ in the US); some markets do not allow it at all."
+
+  - id: TT-CRP
+    platform: tiktok
+    category: monetization
+    title: Creator Rewards Program requirements
+    official_title: Creator Rewards Program
+    official_url: https://support.tiktok.com/en/business-and-creator/creator-rewards-program/creator-rewards-program
+    verified_on: 2026-12-01
+    key_points:
+      - "Rewarded videos must be original, high-quality content filmed and produced by the creator, at least one minute long, and reach 1,000 qualified For You feed views."
+      - "Not rewarded: advertisements, paid promotions and sponsored content; content copied from others or with others' watermarks; duets and stitches; content reproduced with only slight modifications; looping videos, photos or text-only content; disinformation; and vulgar or disturbing content."
+      - "Lip syncs or copyrighted music playing for over one minute are not original, and such videos risk being muted."
+
+  - id: TT-IP-POLICY
+    platform: tiktok
+    category: copyright
+    title: Intellectual property policy
+    official_title: Intellectual Property Policy
+    official_url: https://www.tiktok.com/legal/page/global/copyright-policy/en
+    verified_on: 2026-12-01
+    key_points:
+      - "TikTok does not allow content that infringes copyright or trademarks; infringing content may be removed and repeat infringers' accounts banned, with immediate bans possible for severe violations."
+      - "Not every unauthorised use infringes: fair use in the United States, fair dealing in the EU and equivalent local exceptions may apply."
+      - "Rights holders can file copyright infringement reports and ask TikTok to stop removed videos from reappearing."
 
   # ------------------------------------------------------- India (advisory)
   - id: IN-ASCI-INFLUENCER

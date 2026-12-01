@@ -141,8 +141,10 @@ date, paraphrased key points, and optionally a verbatim quote. The loader (Pydan
 non-official domains, non-https URLs and duplicate IDs. Rules are scoped by target platform
 (`app/platforms.py`: Shorts and long-form YouTube share YouTube's rules) and by the review's
 audience markets (`app/markets.py`): a regulator pack is citable only when its market is
-selected. A platform or market is offered only when the knowledge base holds rules for it,
-which is why TikTok is defined but not offered. The community-guideline check
+selected. A platform or market is offered only when the knowledge base holds rules for it.
+TikTok-only checks (branded-content industries, Creator Rewards notes) live in
+`analysis/tiktok.py`; `PlatformInfo.unavailable_in` carries markets a platform does not reach
+(TikTok in India). The community-guideline check
 (`analysis/community_guidelines.py`) flags wording in the transcript, on-screen
 text, caption and hashtags. It does not classify frames.
 

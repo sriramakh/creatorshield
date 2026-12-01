@@ -55,7 +55,8 @@ Acceptance criteria and status:
 - [x] Instant caption check, suggested caption, brand briefs, publish-readiness verdict, Overview insights, workspace settings (creator / agency), YouTube long-form target
 - [x] Frontend redesign to `frontend/DESIGN.md` (tokens, light and dark, app shell, command palette, accessible primitives)
 - [x] Windows: `scripts/dev.ps1`, test suite passes on Windows
-- [ ] TikTok rules (its policy pages must be read from a network that can reach them), then enable the target
+- [x] TikTok rules and target (2026-12-01; read via tiktok.com legal pages and Internet Archive copies, see DECISIONS #56)
+- [ ] TikTok account import (Display API gives metadata and a cover image, not the video file; needs TikTok app review)
 - [ ] Brief passed to the AI review for meaning-level checks (today: wording match only)
 - [ ] Reviewer sign-off and shareable approval links for brands
 

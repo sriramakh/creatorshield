@@ -65,8 +65,25 @@ class TextSpan(Protocol):
 
 
 # TikTok rule IDs per pack key; packs without an entry cite the overview rule.
-TIKTOK_PACK_RULES: dict[str, tuple[str, ...]] = {}
-TIKTOK_DEFAULT_RULES: tuple[str, ...] = ()
+TIKTOK_PACK_RULES: dict[str, tuple[str, ...]] = {
+    "child_sexual": ("TT-CG-YOUTH",),
+    "hate": ("TT-CG-HATE", "TT-CG-HARASS"),
+    "harassment": ("TT-CG-HARASS",),
+    "violence": ("TT-CG-VIOLENCE", "TT-CG-GRAPHIC"),
+    "sexual": ("TT-CG-SEXUAL", "TT-CG-FYF"),
+    "dangerous": ("TT-CG-DANGEROUS",),
+    "self_harm": ("TT-CG-SELFHARM",),
+    "minors_regulated": ("TT-CG-REGULATED", "TT-CG-YOUTH"),
+    "firearms": ("TT-CG-REGULATED",),
+    "regulated": ("TT-CG-REGULATED", "TT-CG-FYF"),
+    "finance": ("TT-CG-SCAMS",),
+    "medical": ("TT-CG-MISINFO",),
+    "elections": ("TT-CG-ELECTIONS",),
+    "spam": ("TT-CG-FAKE-ENGAGEMENT",),
+    "profanity": ("TT-CG-HARASS", "TT-CRP"),
+    "copyright": ("TT-IP-POLICY", "TT-CG-ORIGINALITY", "TT-CRP"),
+}
+TIKTOK_DEFAULT_RULES: tuple[str, ...] = ("TT-CG-OVERVIEW",)
 
 
 @dataclass(frozen=True)
