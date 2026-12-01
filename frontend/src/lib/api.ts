@@ -553,6 +553,8 @@ export interface Limits {
 }
 
 export interface PublicConfig {
+  /** Self-hosted, cookieless usage analytics (Umami); null when off. */
+  analytics?: { website_id: string; src: string; domains: string } | null;
   ai_provider: string;
   ai_model: string;
   ai_credentials_present: boolean;

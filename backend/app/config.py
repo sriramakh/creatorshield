@@ -174,6 +174,13 @@ class Settings(BaseSettings):
     youtube_search_daily_unit_cap: int = 3000
     youtube_thumbnail_hosts: list[str] = ["i.ytimg.com"]
 
+    # Usage analytics (self-hosted Umami, cookieless). Off unless a website ID is set. The script
+    # is loaded first-party (the reverse proxy forwards /u/script.js and /u/api/send to Umami),
+    # and only on the listed hostnames, so local and test instances never send events.
+    analytics_website_id: str | None = Field(default=None, pattern=r"^[0-9a-fA-F-]{36}$")
+    analytics_script_src: str = "/u/script.js"
+    analytics_domains: str = ""
+
     # Paid lookups: off unless a provider and key are set. All paid calls share
     # one monthly budget; a call that would exceed it is skipped, not made.
     paid_lookups_monthly_budget_usd: float = 5.0

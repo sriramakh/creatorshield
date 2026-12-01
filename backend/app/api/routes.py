@@ -237,6 +237,16 @@ def public_config() -> dict[str, Any]:
         "brief_items_max": BRIEF_MAX_ITEMS,
         "brief_item_max": BRIEF_MAX_ITEM_CHARS,
     }
+    settings = get_settings()
+    summary["analytics"] = (
+        {
+            "website_id": settings.analytics_website_id,
+            "src": settings.analytics_script_src,
+            "domains": settings.analytics_domains,
+        }
+        if settings.analytics_website_id
+        else None
+    )
     return summary
 
 

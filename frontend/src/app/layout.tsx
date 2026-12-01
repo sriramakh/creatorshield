@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Analytics } from "@/components/Analytics";
 import { BRAND } from "@/lib/brand";
 import { THEME_SCRIPT } from "@/lib/theme-script";
 import "./globals.css";
@@ -38,7 +39,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {/* Sets data-theme from the saved choice or the OS before the first paint. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
-      <body className="flex min-h-full flex-col bg-canvas font-sans text-ink">{children}</body>
+      <body className="flex min-h-full flex-col bg-canvas font-sans text-ink">
+        {children}
+        <Analytics />
+      </body>
     </html>
   );
 }
