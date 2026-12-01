@@ -11,7 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -180,6 +180,14 @@ class Settings(BaseSettings):
     analytics_website_id: str | None = Field(default=None, pattern=r"^[0-9a-fA-F-]{36}$")
     analytics_script_src: str = "/u/script.js"
     analytics_domains: str = ""
+
+    @field_validator("analytics_website_id", mode="before")
+    @classmethod
+    def _blank_analytics_id_means_off(cls, value: object) -> object:
+        """A blank ANALYTICS_WEBSITE_ID (as in .env.example) turns analytics off; not an error."""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     # Paid lookups: off unless a provider and key are set. All paid calls share
     # one monthly budget; a call that would exceed it is skipped, not made.
