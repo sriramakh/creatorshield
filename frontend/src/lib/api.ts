@@ -891,6 +891,7 @@ export const api = {
   adminUpdateAccount: (id: string, body: AccountChange) =>
     request<{ id: string }>(`/api/admin/accounts/${enc(id)}`, json(body, "PATCH")),
   adminActivity: () => request<AdminActivity>("/api/admin/activity"),
+  adminSendLink: (id: string) => request<{ sent: number }>(`/api/admin/accounts/${enc(id)}/send-link`, { method: "POST" }),
   settings: () => request<WorkspaceSettings>("/api/settings"),
   updateSettings: (patch: Partial<WorkspaceSettings>) => request<WorkspaceSettings>("/api/settings", json(patch, "PUT")),
   briefs: () => request<Brief[]>("/api/briefs"),

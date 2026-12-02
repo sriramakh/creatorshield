@@ -233,6 +233,45 @@ def admin_update_account(
         }
 
 
+@router.post("/admin/accounts/{workspace_id}/send-link")
+def admin_send_link(
+    workspace_id: uuid.UUID, request: Request, background: BackgroundTasks
+) -> dict[str, int]:
+    """Email a fresh sign-in link to the account's users (e.g. a missed welcome email)."""
+    require_admin(request)
+    settings = get_settings()
+    if not settings.email_configured:
+        raise HTTPException(
+            409, "Email is not set up yet. Use `python -m app.cli login-link EMAIL` on the server."
+        )
+    with system_session() as db:
+        users = db.scalars(
+            select(User).where(User.workspace_id == workspace_id, User.active.is_(True))
+        ).all()
+        if not users:
+            raise HTTPException(404, "This account has no active users.")
+        emails = []
+        for user in users:
+            token = issue_login_token(db, user, timedelta(days=settings.welcome_link_days))
+            emails.append(
+                Email(
+                    to=user.email,
+                    subject="Your Caegis sign-in link",
+                    text=(
+                        "Here is a link to sign in to Caegis. It works once, for "
+                        f'{settings.welcome_link_days} days. You can also choose "Continue with '
+                        f'Google" on the sign-in page using {user.email}.'
+                    ),
+                    kind="admin_login_link",
+                    action_url=login_link(token, settings),
+                    action_label="Sign in to Caegis",
+                )
+            )
+        db.commit()
+    background.add_task(send_all, emails)
+    return {"sent": len(emails)}
+
+
 @router.get("/admin/activity")
 def admin_activity(
     request: Request, limit: Annotated[int, Query(ge=1, le=200)] = 50

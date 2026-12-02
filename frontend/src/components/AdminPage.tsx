@@ -56,6 +56,16 @@ export function AdminPage() {
     }
   }
 
+  async function sendLink(a: AdminAccount) {
+    try {
+      const r = await api.adminSendLink(a.id);
+      toast({ title: `Sign-in link sent to ${r.sent === 1 ? who(a) : `${r.sent} people`}`, tone: "success" });
+      load();
+    } catch (e) {
+      toast({ title: errorMessage(e), tone: "error" });
+    }
+  }
+
   async function create(e: FormEvent) {
     e.preventDefault();
     setCreating(true);
@@ -121,6 +131,9 @@ export function AdminPage() {
       cell: (a) =>
         a.plan === "pilot" ? null : (
           <div className="flex justify-end gap-1">
+            <Button size="sm" variant="ghost" onClick={() => void sendLink(a)}>
+              Send sign-in link
+            </Button>
             <Button size="sm" variant="ghost" loading={busyId === a.id} onClick={() => void change(a, { extend_days: 30 }, "Extended by 30 days")}>
               +30 days
             </Button>

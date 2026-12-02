@@ -700,3 +700,50 @@ def test_reviews_are_processed_inside_their_workspace(
     third = _upload_and_process(app_client, sample_promo_en)
     assert (third.get("provenance") or {}).get("catalogue", {}).get("matches") in (None, [])
     assert app_client.get("/api/auth/me").json()["usage"]["used"] == 1
+
+
+def test_cli_prints_a_sign_in_link_and_lists_accounts(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from app import cli
+
+    customer("maya@example.com", review_limit=100)
+    assert cli.main(["cli", "login-link", "Maya@Example.com"]) == 0
+    link = capsys.readouterr().out.strip()
+    assert "/login/verify#token=" in link
+    assert cli.main(["cli", "login-link", "nobody@example.com"]) == 1
+    monkeypatch.setenv("ADMIN_EMAILS", '["owner@caegis.club"]')
+    get_settings.cache_clear()
+    try:
+        assert cli.main(["cli", "login-link", "owner@caegis.club"]) == 0
+    finally:
+        get_settings.cache_clear()
+    with system_session() as db:
+        admin = db.scalar(select(User).where(User.email == "owner@caegis.club"))
+        assert admin is not None and admin.is_admin and admin.workspace_id == DEFAULT_WORKSPACE_ID
+    capsys.readouterr()
+    assert cli.main(["cli", "accounts"]) == 0
+    assert "maya@example.com" in capsys.readouterr().out
+
+
+def test_admin_can_resend_a_sign_in_link(app_client: TestClient, outbox: list[Email]) -> None:
+    ws_id, _ = customer("maya@example.com", review_limit=100)
+    with system_session() as db:
+        admin = User(
+            email="owner@caegis.club",
+            workspace_id=DEFAULT_WORKSPACE_ID,
+            role="owner",
+            is_admin=True,
+        )
+        db.add(admin)
+        db.commit()
+        admin_id = admin.id
+    sign_in(app_client, DEFAULT_WORKSPACE_ID, admin_id)
+    r = post(app_client, f"/api/admin/accounts/{ws_id}/send-link")
+    assert r.status_code == 200 and r.json() == {"sent": 1}
+    (message,) = outbox
+    assert message.to == "maya@example.com" and message.kind == "admin_login_link"
+    assert (
+        post(app_client, "/api/auth/email/verify", json={"token": token_from(message)}).status_code
+        == 200
+    )
