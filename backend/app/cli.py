@@ -12,20 +12,20 @@ import sys
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.db import get_sessionmaker
 from app.jobs import delete_analysis, purge_expired
 from app.models import Analysis
 from app.policies.kb import load_kb
+from app.tenancy import system_session
 
 
 def main(argv: list[str]) -> int:
     cmd = argv[1] if len(argv) > 1 else ""
     if cmd == "purge-expired":
-        with get_sessionmaker()() as db:
+        with system_session() as db:
             print(f"purged {purge_expired(db)} analyses")
         return 0
     if cmd == "delete-all":
-        with get_sessionmaker()() as db:
+        with system_session() as db:
             rows = db.scalars(select(Analysis)).all()
             for a in rows:
                 delete_analysis(db, a)

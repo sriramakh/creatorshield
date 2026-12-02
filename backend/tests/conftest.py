@@ -53,30 +53,77 @@ os.environ.update(
     }
 )
 
+import app.tenancy  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.db import Base, get_engine  # noqa: E402
+
+# Test fixtures read and write with plain sessions: they act in the default workspace.
+app.tenancy.UNBOUND_FALLBACK = app.tenancy.DEFAULT_WORKSPACE_ID
 
 REPO = Path(__file__).resolve().parents[2]
 SAMPLES = REPO / "samples"
 
 
+def admin_engine():  # type: ignore[no-untyped-def]
+    """The database owner (no SET ROLE): builds the schema and cleans up between tests.
+
+    The app's own engine (app.db.get_engine) runs as the row-level-security role, like production.
+    """
+    from sqlalchemy import create_engine
+
+    return create_engine(get_settings().database_url, pool_pre_ping=True)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _database() -> Iterator[None]:
+    from sqlalchemy import text
+
+    import app.models  # noqa: F401
+    from app.tenancy import tenant_security_ddl
+
     get_settings.cache_clear()
-    engine = get_engine()
+    engine = admin_engine()
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
+    with engine.begin() as conn:
+        for stmt in tenant_security_ddl():
+            conn.execute(text(stmt))
+    _ensure_default_workspace(engine)
     yield
+    get_engine().dispose()
     Base.metadata.drop_all(engine)
+    engine.dispose()
     shutil.rmtree(_STORAGE, ignore_errors=True)
+
+
+def _ensure_default_workspace(engine) -> None:  # type: ignore[no-untyped-def]
+    from sqlalchemy import text
+
+    from app.tenancy import DEFAULT_WORKSPACE_ID
+
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO workspaces (id, created_at, updated_at, name, kind, plan, status, "
+                "review_limit, usage_alerts, notes) VALUES (:id, now(), now(), 'Pilot workspace', "
+                "'agency', 'pilot', 'active', NULL, '[]', '') ON CONFLICT (id) DO NOTHING"
+            ),
+            {"id": str(DEFAULT_WORKSPACE_ID)},
+        )
 
 
 @pytest.fixture(autouse=True)
 def _clean_tables() -> Iterator[None]:
     yield
-    with get_engine().begin() as conn:
+    engine = admin_engine()
+    with engine.begin() as conn:
         for table in reversed(Base.metadata.sorted_tables):
             conn.execute(table.delete())
+    _ensure_default_workspace(engine)
+    engine.dispose()
+    from app.accounts import _CACHE
+
+    _CACHE.clear()
 
 
 @pytest.fixture

@@ -40,6 +40,7 @@ from app.provenance import pipeline as provenance
 from app.provenance.fingerprint import file_sha256
 from app.schemas import FindingDraft
 from app.storage import analysis_prefix, get_storage
+from app.tenancy import bind_workspace, workspace_of_analysis
 
 log = logging.getLogger(__name__)
 
@@ -211,7 +212,9 @@ def _set_stage(db: Session, analysis: Analysis, stage: str, progress: int) -> No
 def process_analysis(analysis_id: str, provider: AnalysisProvider | None = None) -> None:
     """RQ job entry point. Never raises for expected failures; records them instead."""
     settings = get_settings()
-    db = get_sessionmaker()()
+    # The job runs in the review's own workspace: everything it reads or writes (findings, catalogue
+    # matches, rights ledger, paid lookups) stays inside that workspace.
+    db = bind_workspace(get_sessionmaker()(), workspace_of_analysis(analysis_id))
     try:
         analysis = db.get(Analysis, uuid.UUID(analysis_id))
         if analysis is None:

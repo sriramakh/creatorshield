@@ -1,4 +1,7 @@
-"""Dedicated-agency pilot authentication. Never enable a shared-agency database."""
+"""Authentication: every request is tied to one workspace before it reaches a route.
+
+See app.tenancy for how the workspace is enforced in the database.
+"""
 
 from __future__ import annotations
 
@@ -9,14 +12,13 @@ import ipaddress
 import secrets
 import time
 from collections import OrderedDict, deque
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 import anyio
-from fastapi import Request
-from fastapi.responses import JSONResponse
+from fastapi import Request, Response
+from fastapi.responses import JSONResponse, RedirectResponse
 
-# Readiness/liveness probes for container healthchecks. They return no data, and
-# behind the gateway every path (these included) still passes forward_auth first.
+# Readiness/liveness probes for container healthchecks. They return no data.
 PUBLIC_PATHS = frozenset({"/api/health/live", "/api/health/ready"})
 _NOSNIFF = {"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"}
 
@@ -192,75 +194,154 @@ def login_required(settings) -> bool:  # type: ignore[no-untyped-def]
     return settings.app_env == "production" or bool(settings.require_login)
 
 
+SESSION_COOKIE_SECURE = "__Host-cs_session"
+SESSION_COOKIE_PLAIN = "cs_session"
+
+
+def session_cookie_name(settings) -> str:  # type: ignore[no-untyped-def]
+    """``__Host-`` cookies are only accepted over HTTPS, so development uses a plain name."""
+    return (
+        SESSION_COOKIE_SECURE
+        if settings.frontend_url.startswith("https://")
+        else SESSION_COOKIE_PLAIN
+    )
+
+
+# Routes that work without signing in. Sign-in endpoints check the request origin themselves; the
+# billing webhook is verified by its signature.
+_PUBLIC_PREFIXES = ("/api/auth/",)
+_WEBHOOK_PATHS = frozenset({"/api/billing/razorpay/webhook"})
+
+
+def _is_public(path: str, method: str) -> bool:
+    if path in PUBLIC_PATHS and method in {"GET", "HEAD"}:
+        return True
+    if path in _WEBHOOK_PATHS and method == "POST":
+        return True
+    return path.startswith(_PUBLIC_PREFIXES)
+
+
+def same_origin(request: Request, origin: str) -> bool:
+    source = request.headers.get("origin")
+    referer = request.headers.get("referer")
+    if not source and referer:
+        parsed = urlsplit(referer)
+        source = f"{parsed.scheme}://{parsed.netloc}"
+    return source == origin
+
+
 def install_auth(app, settings):  # type: ignore[no-untyped-def]
-    enabled = bool(settings.pilot_username and settings.pilot_password_hash)
-    if login_required(settings) and not enabled:
+    """Every request is tied to one workspace (app.tenancy) before it reaches a route.
+
+    Sign-in methods: a session cookie (Google or an emailed link, app.api.auth_routes), and the
+    pilot's
+    shared username/password (HTTP Basic, or exchanged for a session cookie on the login page). In
+    development without REQUIRE_LOGIN, requests use the default workspace.
+    """
+    from app.accounts import Identity, resolve_session
+    from app.tenancy import DEFAULT_WORKSPACE_ID
+
+    pilot = bool(settings.pilot_username and settings.pilot_password_hash)
+    required = login_required(settings)
+    if required and not (pilot or settings.google_login_configured or settings.email_configured):
         raise RuntimeError(
-            "Login is required (APP_ENV=production or REQUIRE_LOGIN=true) but "
-            "PILOT_USERNAME / PILOT_PASSWORD_HASH are not set"
+            "Login is required (APP_ENV=production or REQUIRE_LOGIN=true) but no sign-in method is "
+            "configured: set PILOT_USERNAME / PILOT_PASSWORD_HASH, Google sign-in "
+            "(GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET) or email (EMAIL_PROVIDER, RESEND_API_KEY)"
         )
     if settings.app_env == "production":
         if not settings.agency_id:
-            raise RuntimeError(
-                "Production requires AGENCY_ID, PILOT_USERNAME and PILOT_PASSWORD_HASH"
-            )
+            raise RuntimeError("Production requires AGENCY_ID (the deployment's database binding)")
         if not settings.frontend_url.startswith("https://"):
             raise RuntimeError("Production requires an HTTPS FRONTEND_URL")
-    if not enabled:
-        return
-    try:
-        salt, digest = settings.pilot_password_hash.get_secret_value().split(":")
-        if len(bytes.fromhex(salt)) != 16 or len(bytes.fromhex(digest)) != 64:
-            raise ValueError("invalid hash length")
-    except ValueError as exc:
-        raise RuntimeError("Invalid PILOT_PASSWORD_HASH; generate it with hash_password") from exc
+    verifier = None
+    if pilot:
+        try:
+            salt, digest = settings.pilot_password_hash.get_secret_value().split(":")
+            if len(bytes.fromhex(salt)) != 16 or len(bytes.fromhex(digest)) != 64:
+                raise ValueError("invalid hash length")
+        except ValueError as exc:
+            raise RuntimeError(
+                "Invalid PILOT_PASSWORD_HASH; generate it with hash_password"
+            ) from exc
+        verifier = CredentialVerifier(
+            settings.pilot_username,
+            settings.pilot_password_hash.get_secret_value(),
+            per_client=settings.auth_attempts_per_client_per_minute,
+            global_limit=settings.auth_attempts_global_per_minute,
+        )
+    app.state.pilot_verifier = verifier
     origin = settings.frontend_url.rstrip("/")
     trusted = parse_trusted_proxies(settings.trusted_proxies)
+    cookie_name = session_cookie_name(settings)
+    local = Identity(workspace_id=DEFAULT_WORKSPACE_ID, method="local")
 
-    verifier = CredentialVerifier(
-        settings.pilot_username,
-        settings.pilot_password_hash.get_secret_value(),
-        per_client=settings.auth_attempts_per_client_per_minute,
-        global_limit=settings.auth_attempts_global_per_minute,
-    )
+    async def identify(request: Request) -> Identity | None:
+        token = request.cookies.get(cookie_name)
+        if token:
+            found = await anyio.to_thread.run_sync(resolve_session, token)
+            if found is not None:
+                return found
+        header = request.headers.get("authorization", "")
+        if (
+            verifier is not None
+            and header
+            and await verifier.verify(header, client_address(request, trusted))
+        ):
+            return Identity(workspace_id=DEFAULT_WORKSPACE_ID, method="basic")
+        return None
+
+    def unauthenticated(request: Request) -> Response:
+        # forward_auth for a page navigation: send the browser to the login page.
+        if request.url.path == "/auth/verify":
+            forwarded_uri = request.headers.get("x-forwarded-uri", "/")
+            wants_page = "text/html" in request.headers.get("accept", "")
+            if wants_page and request.headers.get("x-forwarded-method", "GET") == "GET":
+                nxt = forwarded_uri if forwarded_uri.startswith("/") else "/"
+                return RedirectResponse(
+                    f"/login?{urlencode({'next': nxt})}", status_code=302, headers=_NOSNIFF
+                )
+        return JSONResponse({"detail": "Sign in to continue."}, status_code=401, headers=_NOSNIFF)
 
     @app.middleware("http")
     async def authenticate(request: Request, call_next):  # type: ignore[no-untyped-def]
-        if request.url.path in PUBLIC_PATHS and request.method in {"GET", "HEAD"}:
-            response = await call_next(request)
-            response.headers["Cache-Control"] = "no-store"
-            return response
+        path, method = request.url.path, request.method
         try:
-            accepted = await verifier.verify(
-                request.headers.get("authorization", ""), client_address(request, trusted)
-            )
+            identity = await identify(request)
         except AuthBusy:
             return JSONResponse(
                 {"detail": "Too many login attempts. Try again shortly."},
                 status_code=429,
                 headers={"Retry-After": "60", **_NOSNIFF},
             )
-        if not accepted:
-            return JSONResponse(
-                {"detail": "Sign in to your agency workspace."},
-                status_code=401,
-                headers={
-                    "WWW-Authenticate": 'Basic realm="CreatorShield", charset="UTF-8"',
-                    **_NOSNIFF,
-                },
-            )
-        if request.method not in {"GET", "HEAD", "OPTIONS"}:
-            source = request.headers.get("origin")
-            referer = request.headers.get("referer")
-            if not source and referer:
-                parsed = urlsplit(referer)
-                source = f"{parsed.scheme}://{parsed.netloc}"
-            if source != origin:
+        if identity is None and not required:
+            identity = local
+        request.state.identity = identity
+        request.state.workspace_id = identity.workspace_id if identity else None
+        if _is_public(path, method):
+            unsafe = method not in {"GET", "HEAD", "OPTIONS"} and path not in _WEBHOOK_PATHS
+            if unsafe and required and not same_origin(request, origin):
                 return JSONResponse(
-                    {"detail": "Request origin is not allowed."}, status_code=403, headers=_NOSNIFF
+                    {"detail": "Request origin is not allowed."},
+                    status_code=403,
+                    headers=_NOSNIFF,
                 )
-        if request.url.path == "/auth/verify":
-            return JSONResponse({"agency_id": settings.agency_id}, headers=_NOSNIFF)
+            response = await call_next(request)
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        if identity is None:
+            # A CORS preflight never carries cookies and never reaches a route: the CORS layer
+            # answers it (only cross-origin development uses one; production is same-origin).
+            if method == "OPTIONS" and "access-control-request-method" in request.headers:
+                return await call_next(request)
+            return unauthenticated(request)
+        unsafe = method not in {"GET", "HEAD", "OPTIONS"} and identity.method != "local"
+        if unsafe and not same_origin(request, origin):
+            return JSONResponse(
+                {"detail": "Request origin is not allowed."}, status_code=403, headers=_NOSNIFF
+            )
+        if path == "/auth/verify":
+            return JSONResponse({"workspace_id": str(identity.workspace_id)}, headers=_NOSNIFF)
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         return response

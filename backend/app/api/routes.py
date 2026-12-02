@@ -10,6 +10,7 @@ from typing import Annotated, Any
 
 from fastapi import (
     APIRouter,
+    BackgroundTasks,
     Depends,
     File,
     Form,
@@ -37,6 +38,7 @@ from app.api.creator import (
     resolve_brief,
     resolve_markets,
 )
+from app.billing.usage import precheck_review, reserve_review
 from app.config import get_settings
 from app.db import get_db, get_engine
 from app.jobs import delete_analysis, enqueue_analysis, get_redis
@@ -44,6 +46,7 @@ from app.languages import LANGUAGES
 from app.media import coverage as media_coverage
 from app.media.probe import MediaError, probe, validate_duration, validate_extension
 from app.models import Analysis, Finding
+from app.notify import send_all
 from app.policies.kb import get_kb
 from app.reports.render import render_html, render_json
 from app.reports.sections import section_for
@@ -264,6 +267,7 @@ def policies() -> dict[str, Any]:
 @router.post("/analyses", status_code=status.HTTP_202_ACCEPTED)
 def create_analysis(
     db: DB,
+    background: BackgroundTasks,
     file: Annotated[UploadFile, File()],
     platform: Annotated[str, Form()],
     language: Annotated[str, Form()],
@@ -292,6 +296,8 @@ def create_analysis(
         raise HTTPException(415, str(exc)) from exc
     chosen_markets = resolve_markets(db, [m for m in _HASHTAG_SPLIT.split(markets) if m])
     brief_spec = resolve_brief(db, _json_object(brief, "brief"), _uuid_or_none(brief_id))
+
+    precheck_review(db)  # before the upload is stored: plan active and allowance left
 
     # Retention runs on a schedule (app.jobs.run_maintenance), not per upload.
     analysis_id = uuid.uuid4()
@@ -333,8 +339,15 @@ def create_analysis(
         progress=5,
         limitations=[],
     )
+    try:
+        alerts = reserve_review(db, analysis_id)  # counted with the review, in one transaction
+    except HTTPException:
+        storage.delete_prefix(prefix)
+        raise
     db.add(analysis)
     db.commit()
+    if alerts:
+        background.add_task(send_all, alerts)
     try:
         enqueue_analysis(str(analysis_id))
     except Exception as exc:

@@ -75,16 +75,19 @@ def require_platform(platform: str) -> str:
 
 
 def workspace(db: Session) -> WorkspaceSettings:
-    """The workspace settings row, created on first use."""
-    row = db.get(WorkspaceSettings, 1)
+    """This workspace's settings row (row-level security shows only the caller's).
+
+    Created on first use.
+    """
+    row = db.scalar(select(WorkspaceSettings))
     if row is None:
         defaults = [m for m in get_settings().default_markets if m in available_markets()]
         # Two first requests can arrive together (the app loads settings and config in
-        # parallel), so the insert must not fail when the other one wins.
+        # parallel), so the insert must not fail when the other one wins. workspace_id is
+        # filled in by the database from the session's workspace.
         db.execute(
             pg_insert(WorkspaceSettings)
             .values(
-                id=1,
                 updated_at=datetime.now(UTC),
                 mode="creator",
                 display_name="",
@@ -93,10 +96,10 @@ def workspace(db: Session) -> WorkspaceSettings:
                 default_language="en",
                 onboarded=False,
             )
-            .on_conflict_do_nothing(index_elements=["id"])
+            .on_conflict_do_nothing(index_elements=["workspace_id"])
         )
         db.commit()
-        row = db.get(WorkspaceSettings, 1)
+        row = db.scalar(select(WorkspaceSettings))
         if row is None:  # pragma: no cover - the row exists after the upsert
             raise HTTPException(503, "Workspace settings are not available. Try again.")
     return row

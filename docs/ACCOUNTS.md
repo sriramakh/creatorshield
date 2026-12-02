@@ -1,0 +1,71 @@
+# Accounts, sign-in, billing and usage
+
+One deployment serves many customers. Each customer is a **workspace** (an individual creator or an
+agency); everything they create (reviews, findings, briefs, rights records, catalogue fingerprints,
+connected accounts, settings, insights, usage) belongs to that workspace.
+
+## Isolation between workspaces (`app/tenancy.py`)
+
+Isolation is enforced by PostgreSQL row-level security, not only by queries:
+
+- Every tenant table has `workspace_id`, filled in by the database from the transaction's workspace.
+- The app's connections `SET ROLE creatorshield_app` (no superuser, no BYPASSRLS), so the policies apply.
+- Each request's session states its workspace (`set_config('app.workspace_id', …, true)`); a session
+  that states none sees no customer data and cannot insert any.
+- The worker runs each job in its review's workspace (`workspace_of_analysis`), so findings, catalogue
+  matches ("same footage under another client"), rights checks and paid lookups stay inside it.
+- System work that must cross workspaces opts in explicitly (`system_session()`): retention, the
+  Razorpay webhook, the admin page, sign-in.
+
+`tests/test_accounts.py` checks that one workspace cannot read, change or create another's rows, through
+the API and directly in the database, and that a repost is only matched inside its own workspace.
+
+Data from before workspaces existed belongs to the pilot workspace
+(`00000000-0000-4000-8000-000000000001`), created by migration `c7d9e1f3a5b7`.
+
+## Sign-in (`app/auth.py`, `app/api/auth_routes.py`, `/login`)
+
+| Method | Who | Needs |
+| --- | --- | --- |
+| Continue with Google | anyone with an account; `ADMIN_EMAILS` are created on first sign-in | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`; add `https://app.caegis.club/api/auth/google/callback` to the OAuth client's redirect URIs |
+| Emailed sign-in link | anyone with an account | `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` |
+| Username and password | the pilot workspace | `PILOT_USERNAME`, `PILOT_PASSWORD_HASH` (also accepted as HTTP Basic for scripts) |
+
+All three end in a session cookie (`__Host-cs_session`: HttpOnly, Secure, SameSite=Lax, 30 days sliding).
+Only a SHA-256 of cookies and sign-in links is stored. Sign-in links are single use, carried in the URL
+fragment and spent only when the person clicks Continue (email scanners that open links cannot use them).
+Google sign-in uses PKCE, a nonce and a browser-binding cookie, and checks the ID token's issuer, audience,
+expiry and `email_verified`. Writes need a same-origin `Origin`/`Referer`.
+
+Behind Caddy, `forward_auth` sends signed-out page visits to `/login?next=…`. These paths skip it:
+`/login*`, `/_next/*`, static files, `/api/auth/*`, `/api/billing/razorpay/webhook`, `/u/*`.
+
+## Payments (`app/billing/razorpay.py`)
+
+Razorpay Dashboard > Settings > Webhooks: URL `https://app.caegis.club/api/billing/razorpay/webhook`,
+secret = `RAZORPAY_WEBHOOK_SECRET`, events: `subscription.activated`, `subscription.charged`,
+`subscription.pending`, `subscription.halted`, `subscription.cancelled`, `subscription.completed`,
+`subscription.resumed`, `payment.captured`, `refund.processed`.
+
+- A paid subscription (or a one-time payment matching `RAZORPAY_ONE_TIME`) finds the payer's account by
+  email, or creates a workspace and user, and opens it until the end of the paid period plus
+  `BILLING_GRACE_DAYS`. The payer gets a welcome email with a sign-in link; the owner list
+  (`OWNER_NOTIFY_EMAILS`) gets "New subscriber".
+- Renewals extend access (owner told). Failed renewals mark the account past due (both told).
+  Halted / cancelled subscriptions keep access to the end of the paid period, then new reviews pause.
+- Each delivery is verified (HMAC-SHA256 of the raw body), stored in `billing_events` and applied once.
+- A payment from an email that belongs to the pilot workspace never changes the pilot; the owner is told.
+
+## Usage (`app/billing/usage.py`)
+
+A review counts when it is created (upload or import); re-runs, owner files and the caption check do
+not. Cycles are months from the first payment. At 80% and 100% of the limit the customer and the owner
+are emailed once per cycle; at the limit, or when access has ended, new reviews get HTTP 402 with the
+reason, before the upload is stored. The app shows the meter in the sidebar and a notice at 80%.
+
+## Administration
+
+`/admin` (users with `is_admin`, or emails in `ADMIN_EMAILS`): every account with plan, status, usage,
+access end and last sign-in; suspend (signs them out), reactivate, extend by 30 days; create a
+complimentary or invoiced account (optionally emailing a sign-in link); recent webhook deliveries and
+emails (metadata only).

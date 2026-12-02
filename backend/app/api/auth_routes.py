@@ -1,0 +1,437 @@
+"""Sign-in: Google, an emailed link, or the pilot's username and password.
+
+All of them end in a session cookie (HttpOnly, Secure, SameSite=Lax) whose value is never stored,
+only its hash (app.accounts). Only people with an account can sign in: accounts are created by a
+payment (app.billing.razorpay), by an administrator, or (for the emails in ADMIN_EMAILS) on their
+first Google sign-in.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import logging
+import secrets
+import time
+from datetime import timedelta
+from typing import Annotated, Any
+from urllib.parse import urlencode
+
+import anyio
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel, Field
+
+from app.accounts import (
+    Identity,
+    can_sign_in,
+    consume_login_token,
+    create_session,
+    end_session,
+    ensure_default_workspace,
+    find_user,
+    is_admin_email,
+    issue_login_token,
+    login_link,
+    normalize_email,
+)
+from app.auth import AuthBusy, client_address, parse_trusted_proxies, session_cookie_name
+from app.billing.usage import usage_summary
+from app.config import Settings, get_settings
+from app.integrations.common import (
+    IntegrationError,
+    consume_oauth_state,
+    create_oauth_state,
+    get_http_client,
+    pkce_pair,
+)
+from app.models import User, Workspace
+from app.notify import Email, send_all
+from app.tenancy import DEFAULT_WORKSPACE_ID, system_session
+
+log = logging.getLogger(__name__)
+router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+LOGIN_BINDING_COOKIE = "cs_login_binding"
+GOOGLE_SCOPES = "openid email profile"
+
+
+# ------------------------------------------------------------------------------- helpers
+
+
+def _secure(settings: Settings) -> bool:
+    return settings.frontend_url.startswith("https://")
+
+
+def _set_session_cookie(response: Response, token: str, settings: Settings) -> None:
+    response.set_cookie(
+        session_cookie_name(settings),
+        token,
+        max_age=settings.session_days * 86400,
+        httponly=True,
+        secure=_secure(settings),
+        samesite="lax",
+        path="/",
+    )
+
+
+def _safe_next(value: str | None) -> str:
+    """Only same-site paths: never an absolute URL or a protocol-relative //host."""
+    if not value or not value.startswith("/") or value.startswith("//") or value.startswith("/\\"):
+        return "/dashboard"
+    return value[:500]
+
+
+def _frontend(path: str, settings: Settings) -> str:
+    return settings.frontend_url.rstrip("/") + path
+
+
+def _rate_limited(key: str, limit: int, window: int) -> bool:
+    """True when ``key`` was used more than ``limit`` times in ``window`` seconds (Redis)."""
+    try:
+        from app.jobs import get_redis
+
+        redis = get_redis()
+        name = f"creatorshield:ratelimit:{key}"
+        count = redis.incr(name)
+        if count == 1:
+            redis.expire(name, window)
+        return int(count) > limit
+    except Exception:  # Redis down: do not lock people out of signing in
+        log.warning("rate limiter unavailable")
+        return False
+
+
+def _client(request: Request, settings: Settings) -> str:
+    return client_address(request, parse_trusted_proxies(settings.trusted_proxies))
+
+
+# ------------------------------------------------------------------------------- who am I
+
+
+@router.get("/options")
+def options() -> dict[str, bool]:
+    """Which sign-in methods the login page should offer."""
+    settings = get_settings()
+    return {
+        "google": settings.google_login_configured,
+        "email": settings.email_configured,
+        "password": bool(settings.pilot_username and settings.pilot_password_hash),
+    }
+
+
+def _me(identity: Identity) -> dict[str, Any]:
+    with system_session() as db:
+        ws = db.get(Workspace, identity.workspace_id)
+        if ws is None:
+            raise HTTPException(401, "Sign in to continue.")
+        usage = usage_summary(db, ws)
+        db.commit()
+        return {
+            "method": identity.method,
+            "user": {"email": identity.email, "name": identity.name} if identity.user_id else None,
+            "is_admin": identity.is_admin,
+            "workspace": {
+                "id": str(ws.id),
+                "name": ws.name,
+                "kind": ws.kind,
+                "plan": ws.plan,
+                "status": ws.status,
+                "paid_until": ws.paid_until.isoformat() if ws.paid_until else None,
+            },
+            "usage": usage,
+        }
+
+
+@router.get("/me")
+async def me(request: Request) -> dict[str, Any]:
+    identity: Identity | None = getattr(request.state, "identity", None)
+    if identity is None:
+        raise HTTPException(401, "Sign in to continue.")
+    if identity.method == "local":
+        await anyio.to_thread.run_sync(_ensure_local)
+    return await anyio.to_thread.run_sync(_me, identity)
+
+
+def _ensure_local() -> None:
+    with system_session() as db:
+        ensure_default_workspace(db)
+        db.commit()
+
+
+@router.post("/logout")
+def logout(request: Request, response: Response) -> dict[str, bool]:
+    settings = get_settings()
+    token = request.cookies.get(session_cookie_name(settings))
+    if token:
+        end_session(token)
+    response.delete_cookie(session_cookie_name(settings), path="/", secure=_secure(settings))
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------------------- password (pilot)
+
+
+class PasswordLogin(BaseModel):
+    username: str = Field(max_length=200)
+    password: str = Field(max_length=500)
+
+
+@router.post("/password")
+async def password_login(
+    body: PasswordLogin, request: Request, response: Response
+) -> dict[str, Any]:
+    settings = get_settings()
+    verifier = getattr(request.app.state, "pilot_verifier", None)
+    if verifier is None:
+        raise HTTPException(404, "Password sign-in is not available.")
+    header = "Basic " + base64.b64encode(f"{body.username}:{body.password}".encode()).decode()
+    try:
+        ok = await verifier.verify(header, _client(request, settings))
+    except AuthBusy:
+        raise HTTPException(429, "Too many login attempts. Try again shortly.") from None
+    if not ok:
+        raise HTTPException(401, "That username and password don't match.")
+
+    def start() -> str:
+        with system_session() as db:
+            ensure_default_workspace(db)
+            token = create_session(db, DEFAULT_WORKSPACE_ID, "password")
+            db.commit()
+            return token
+
+    _set_session_cookie(response, await anyio.to_thread.run_sync(start), settings)
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------------------- emailed link
+
+
+class EmailLinkRequest(BaseModel):
+    email: str = Field(max_length=254)
+    next: str | None = Field(default=None, max_length=500)
+
+
+@router.post("/email")
+def request_email_link(
+    body: EmailLinkRequest, request: Request, background: BackgroundTasks
+) -> dict[str, bool]:
+    """Always answers the same way, so it cannot be used to find out who has an account."""
+    settings = get_settings()
+    if not settings.email_configured:
+        raise HTTPException(404, "Email sign-in is not available.")
+    email = normalize_email(body.email)
+    if not email:
+        raise HTTPException(422, "Enter a valid email address.")
+    if _rate_limited(f"email-link:ip:{_client(request, settings)}", 10, 900) or _rate_limited(
+        f"email-link:to:{email}", 3, 900
+    ):
+        raise HTTPException(429, "Too many sign-in emails. Try again in 15 minutes.")
+    with system_session() as db:
+        user = find_user(db, email)
+        if user is not None and can_sign_in(db, user):
+            token = issue_login_token(db, user, timedelta(minutes=settings.login_link_minutes))
+            db.commit()
+            background.add_task(
+                send_all,
+                [
+                    Email(
+                        to=email,
+                        subject="Your Caegis sign-in link",
+                        text=(
+                            "Use the button below to sign in to Caegis. The link works once and "
+                            f"expires in {settings.login_link_minutes} minutes.\n\n"
+                            "If you didn't ask for it, you can ignore this email."
+                        ),
+                        kind="login_link",
+                        action_url=login_link(token, settings),
+                        action_label="Sign in to Caegis",
+                    )
+                ],
+            )
+        db.commit()
+    return {"sent": True}
+
+
+class EmailLinkVerify(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+
+
+@router.post("/email/verify")
+def verify_email_link(body: EmailLinkVerify, response: Response) -> dict[str, bool]:
+    settings = get_settings()
+    with system_session() as db:
+        user = consume_login_token(db, body.token)
+        if user is None:
+            db.commit()  # the token is spent even when refused
+            raise HTTPException(
+                400, "This sign-in link has expired or was already used. Request a new one."
+            )
+        token = create_session(db, user.workspace_id, "email", user.id)
+        db.commit()
+    _set_session_cookie(response, token, settings)
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------------------- Google
+
+
+@router.get("/google/start", include_in_schema=False)
+def google_start(next: Annotated[str | None, Query(max_length=500)] = None) -> RedirectResponse:
+    settings = get_settings()
+    if not settings.google_login_configured:
+        return RedirectResponse(_frontend("/login?error=google_unavailable", settings), 303)
+    verifier, challenge = pkce_pair()
+    nonce = secrets.token_urlsafe(24)
+    binding = secrets.token_urlsafe(24)
+    state = create_oauth_state(
+        "google_login",
+        {"verifier": verifier, "nonce": nonce, "next": _safe_next(next)},
+        binding=binding,
+    )
+    params = {
+        "client_id": settings.google_client_id,
+        "redirect_uri": settings.google_login_callback,
+        "response_type": "code",
+        "scope": GOOGLE_SCOPES,
+        "state": state,
+        "nonce": nonce,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "prompt": "select_account",
+    }
+    response = RedirectResponse(f"{settings.google_auth_url}?{urlencode(params)}", 303)
+    # Ties the callback to this browser: a login link someone else started cannot be completed here.
+    response.set_cookie(
+        LOGIN_BINDING_COOKIE,
+        binding,
+        max_age=settings.oauth_state_ttl_seconds,
+        httponly=True,
+        secure=_secure(settings),
+        samesite="lax",
+        path="/api/auth/google",
+    )
+    return response
+
+
+def _b64json(segment: str) -> dict[str, Any]:
+    padded = segment + "=" * (-len(segment) % 4)
+    value = json.loads(base64.urlsafe_b64decode(padded.encode()))
+    if not isinstance(value, dict):
+        raise ValueError("not an object")
+    return value
+
+
+def google_identity(code: str, verifier: str, nonce: str, settings: Settings) -> dict[str, Any]:
+    """Exchange the code and check the ID token's claims.
+
+    The ID token comes straight from Google's token endpoint over TLS, which OpenID Connect Core
+    (3.1.3.7) accepts in place of checking its signature; issuer, audience, expiry and nonce are
+    still checked here.
+    """
+    assert settings.google_client_secret is not None
+    with get_http_client() as http:
+        response = http.post(
+            settings.google_token_url,
+            data={
+                "code": code,
+                "client_id": settings.google_client_id,
+                "client_secret": settings.google_client_secret.get_secret_value(),
+                "redirect_uri": settings.google_login_callback,
+                "grant_type": "authorization_code",
+                "code_verifier": verifier,
+            },
+        )
+    if response.status_code != 200:
+        raise IntegrationError(f"Google token exchange failed ({response.status_code}).", 400)
+    id_token = str(response.json().get("id_token") or "")
+    parts = id_token.split(".")
+    if len(parts) != 3:
+        raise IntegrationError("Google returned no ID token.", 400)
+    claims = _b64json(parts[1])
+    aud = claims.get("aud")
+    audiences = aud if isinstance(aud, list) else [aud]
+    if claims.get("iss") not in settings.google_userinfo_issuers:
+        raise IntegrationError("Unexpected ID token issuer.", 400)
+    if settings.google_client_id not in audiences:
+        raise IntegrationError("ID token is for another application.", 400)
+    if float(claims.get("exp") or 0) < time.time() - 60:
+        raise IntegrationError("ID token has expired.", 400)
+    if not nonce or claims.get("nonce") != nonce:
+        raise IntegrationError("ID token nonce does not match.", 400)
+    if claims.get("email_verified") not in (True, "true"):
+        raise IntegrationError("Google has not verified this email address.", 400)
+    return claims
+
+
+def _google_user(claims: dict[str, Any], settings: Settings) -> tuple[str, str] | str:
+    """Find (or, for administrators, create) the account: (cookie, next) or an error code."""
+    email = normalize_email(str(claims.get("email") or ""))
+    sub = str(claims.get("sub") or "")[:64]
+    if not email or not sub:
+        return "google_failed"
+    with system_session() as db:
+        from sqlalchemy import select
+
+        user = db.scalar(select(User).where(User.google_sub == sub)) or find_user(db, email)
+        if user is None and is_admin_email(email, settings):
+            ensure_default_workspace(db)
+            user = User(
+                email=email,
+                name=str(claims.get("name") or "")[:200],
+                workspace_id=DEFAULT_WORKSPACE_ID,
+                role="owner",
+                is_admin=True,
+            )
+            db.add(user)
+            db.flush()
+        if user is None:
+            db.commit()
+            return "no_account"
+        if not can_sign_in(db, user):
+            db.commit()
+            return "account_disabled"
+        if user.google_sub is None:
+            user.google_sub = sub
+        elif user.google_sub != sub:
+            db.commit()
+            return "google_mismatch"
+        if not user.name and claims.get("name"):
+            user.name = str(claims["name"])[:200]
+        token = create_session(db, user.workspace_id, "google", user.id)
+        db.commit()
+        return token, ""
+
+
+@router.get("/google/callback", include_in_schema=False)
+def google_callback(
+    request: Request,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+) -> RedirectResponse:
+    settings = get_settings()
+
+    def fail(reason: str) -> RedirectResponse:
+        response = RedirectResponse(_frontend(f"/login?error={reason}", settings), 303)
+        response.delete_cookie(LOGIN_BINDING_COOKIE, path="/api/auth/google")
+        return response
+
+    if error or not code:
+        return fail("google_cancelled")
+    try:
+        payload = consume_oauth_state(
+            state or "", "google_login", binding=request.cookies.get(LOGIN_BINDING_COOKIE) or ""
+        )
+        claims = google_identity(code, payload["verifier"], payload["nonce"], settings)
+    except IntegrationError as exc:
+        log.warning("Google sign-in failed: %s", exc.user_message)
+        return fail("google_failed")
+    result = _google_user(claims, settings)
+    if isinstance(result, str):
+        return fail(result)
+    token, _ = result
+    response = RedirectResponse(_frontend(_safe_next(payload.get("next")), settings), 303)
+    response.delete_cookie(LOGIN_BINDING_COOKIE, path="/api/auth/google")
+    _set_session_cookie(response, token, settings)
+    return response

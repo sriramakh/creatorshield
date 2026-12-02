@@ -19,9 +19,10 @@ from sqlalchemy import delete, select, text, update
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
-from app.db import get_engine, get_sessionmaker
+from app.db import get_engine
 from app.models import Analysis, AnalysisStat, MediaFingerprint, PaidLookup, RightsRecord
 from app.storage import analysis_prefix, get_storage
+from app.tenancy import system_session
 
 log = logging.getLogger(__name__)
 
@@ -85,7 +86,7 @@ def run_analysis_job(analysis_id: str) -> None:
 def discard_if_deleted(analysis_id: str | uuid.UUID) -> bool:
     """Remove storage and links left by a job whose analysis no longer exists."""
     aid = uuid.UUID(str(analysis_id))
-    with get_sessionmaker()() as db:
+    with system_session() as db:
         if db.get(Analysis, aid) is not None:
             return False
         detach_paid_lookups(db, [aid])
@@ -285,7 +286,11 @@ def run_maintenance(now: datetime | None = None) -> dict[str, int] | None:
             if not got:
                 return None
         try:
-            with get_sessionmaker()() as db:
+            with system_session() as db:
+                from app.accounts import purge_expired_auth
+
+                purge_expired_auth(db)
+                db.commit()
                 return {
                     "stuck_reset": reset_stuck_jobs(db, settings, now),
                     "analyses_purged": purge_expired(db, now),

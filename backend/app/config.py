@@ -39,6 +39,46 @@ class Settings(BaseSettings):
     auth_attempts_per_client_per_minute: int = 10
     auth_attempts_global_per_minute: int = 120
 
+    # ---- Accounts: sign-in, billing, email (docs/ACCOUNTS.md) --------------------------
+    # Signed-in browsers stay signed in this long after their last visit.
+    session_days: int = 30
+    # Emailed sign-in links: on request, and the one in the welcome email after a payment.
+    login_link_minutes: int = 30
+    welcome_link_days: int = 7
+    # Google accounts with these emails may sign in as administrators (the billing/accounts page).
+    admin_emails: list[str] = []
+    # New payments, cancellations and usage alerts are emailed here.
+    owner_notify_emails: list[str] = []
+    # Sign in with Google uses GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET (the same OAuth client as
+    # YouTube connections) with this redirect URI (default:
+    # {api_public_url}/api/auth/google/callback).
+    google_login_redirect_uri: str | None = None
+    google_userinfo_issuers: list[str] = ["https://accounts.google.com", "accounts.google.com"]
+    # Transactional email. none = log only (development); resend = https://resend.com API.
+    email_provider: Literal["none", "resend"] = "none"
+    resend_api_key: SecretStr | None = None
+    resend_api_url: str = "https://api.resend.com/emails"
+    email_from: str = "Caegis <hello@caegis.club>"
+    email_reply_to: str = "hello@caegis.club"
+    # Razorpay: webhook signing secret (set in Dashboard > Webhooks) and what each plan buys.
+    razorpay_webhook_secret: SecretStr | None = None
+    razorpay_plans: dict[str, dict[str, str | int]] = {
+        # Live Individual Creator plans (the buttons on caegis.club/in/pricing since 3 Dec 2026).
+        "plan_U7I06snOVIN9th": {"plan": "creator_monthly", "review_limit": 100},
+        "plan_U7I0bIkkimpiSD": {"plan": "creator_yearly", "review_limit": 100},
+        # The first buttons (2 Dec 2026), kept for anyone who subscribed through them.
+        "plan_U7GzeiBLmMybFL": {"plan": "creator_monthly", "review_limit": 100},
+        "plan_U7H00Ww0Xqm3kH": {"plan": "creator_yearly", "review_limit": 100},
+    }
+    # One-time payments (Razorpay Payment Pages), keyed by amount in paise.
+    razorpay_one_time: dict[str, dict[str, str | int]] = {
+        "599900": {"plan": "creator_month_pass", "review_limit": 100, "days": 30},
+    }
+    # Access continues this long past a subscription's paid period while Razorpay retries a payment.
+    billing_grace_days: int = 3
+    # Where customers renew or change their plan.
+    pricing_url: str = "https://caegis.club/in/pricing"
+
     database_url: str = (
         "postgresql+psycopg://creatorshield:creatorshield_dev@localhost:5432/creatorshield"
     )
@@ -244,6 +284,22 @@ class Settings(BaseSettings):
     def instagram_callback(self) -> str:
         return self.instagram_redirect_uri or (
             f"{self.api_public_url.rstrip('/')}/api/connections/instagram/callback"
+        )
+
+    @property
+    def google_login_configured(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret)
+
+    @property
+    def google_login_callback(self) -> str:
+        return self.google_login_redirect_uri or (
+            f"{self.api_public_url.rstrip('/')}/api/auth/google/callback"
+        )
+
+    @property
+    def email_configured(self) -> bool:
+        return self.email_provider == "resend" and bool(
+            self.resend_api_key and self.resend_api_key.get_secret_value()
         )
 
     @property

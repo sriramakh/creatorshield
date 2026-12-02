@@ -8,12 +8,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.creator import resolve_brief, resolve_markets
+from app.billing.usage import precheck_review, reserve_review
 from app.config import get_settings
 from app.db import get_db
 from app.integrations import youtube as yt
@@ -28,6 +29,7 @@ from app.integrations.connections import (
 )
 from app.jobs import enqueue_analysis
 from app.models import Analysis, PlatformConnection
+from app.notify import send_all
 from app.schemas import ConnectionOut, CreateAnalysisOut, ImportRequest
 
 log = logging.getLogger(__name__)
@@ -81,11 +83,13 @@ def list_connections(db: DB) -> dict[str, Any]:
 
 
 @router.post("/connections/{platform}/authorize")
-def authorize(platform: str) -> dict[str, str]:
+def authorize(platform: str, request: Request) -> dict[str, str]:
     if platform not in PLATFORMS:
         raise HTTPException(404, "Unknown platform.")
     try:
-        return {"authorization_url": start_authorization(platform, get_settings())}
+        # The callback must come back to the same workspace that started the flow.
+        binding = str(request.state.workspace_id)
+        return {"authorization_url": start_authorization(platform, get_settings(), binding)}
     except IntegrationError as exc:
         raise _http_error(exc) from exc
 
@@ -93,6 +97,7 @@ def authorize(platform: str) -> dict[str, str]:
 @router.get("/connections/{platform}/callback", include_in_schema=False)
 def oauth_callback(
     platform: str,
+    request: Request,
     db: DB,
     code: str | None = None,
     state: str | None = None,
@@ -109,7 +114,9 @@ def oauth_callback(
     if error or not code:
         return back(error="denied", platform=platform)
     try:
-        conn = complete_authorization(db, platform, code, state or "", settings)
+        conn = complete_authorization(
+            db, platform, code, state or "", settings, str(request.state.workspace_id)
+        )
     except IntegrationError as exc:
         log.warning("OAuth callback failed for %s: %s", platform, exc.user_message)
         code_ = "state" if "state" in exc.user_message.lower() else "failed"
@@ -146,8 +153,9 @@ def connection_media(connection_id: uuid.UUID, db: DB, cursor: str | None = None
 
 
 @router.post("/analyses/import", status_code=status.HTTP_202_ACCEPTED)
-def import_analysis(body: ImportRequest, db: DB) -> CreateAnalysisOut:
+def import_analysis(body: ImportRequest, db: DB, background: BackgroundTasks) -> CreateAnalysisOut:
     settings = get_settings()
+    precheck_review(db)
     conn = _get_conn(db, body.connection_id)
     try:
         media = resolve_media(db, conn, settings, url=body.url, media_id=body.media_id)
@@ -164,6 +172,7 @@ def import_analysis(body: ImportRequest, db: DB) -> CreateAnalysisOut:
     brief = resolve_brief(db, body.brief, body.brief_id)
     waiting = body.attach_owner_file
     analysis = Analysis(
+        id=uuid.uuid4(),
         sponsorship=body.sponsorship.model_dump(),
         markets=markets,
         brief=brief.model_dump() if brief else None,
@@ -189,8 +198,11 @@ def import_analysis(body: ImportRequest, db: DB) -> CreateAnalysisOut:
         progress=0 if waiting else 3,
         limitations=[],
     )
+    alerts = reserve_review(db, analysis.id)
     db.add(analysis)
     db.commit()
+    if alerts:
+        background.add_task(send_all, alerts)
     if waiting:
         return CreateAnalysisOut(id=analysis.id, status="awaiting_file")
     try:

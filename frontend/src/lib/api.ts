@@ -691,17 +691,29 @@ export function formatApiDetail(detail: unknown, fallback: string): string {
 }
 
 // ---------------------------------------------------------------------------- sign-in state
-// The pilot deployment protects the API with HTTP Basic auth. A 401 means the browser's
-// stored login was rejected (for example after a password rotation); every 401 is reported
-// here so the app can show one sign-in notice instead of a generic error on each page.
+// Signed-in browsers carry a session cookie (Google, an emailed link or the pilot password, see
+// /login). A 401 means the session ended (signed out elsewhere, expired, account suspended): the
+// browser is sent to the sign-in page, which brings it back here afterwards. The notice is a
+// fallback for when that redirect cannot happen.
 
 const authListeners = new Set<() => void>();
 let authRequired = false;
+
+/** /login?next=<this page>, unless we are already on a sign-in page. */
+export function redirectToLogin() {
+  if (typeof window === "undefined") return;
+  const { pathname, search } = window.location;
+  if (pathname.startsWith("/login")) return;
+  // A full page load (the login page lives outside the app shell).
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.href = `/login?next=${encodeURIComponent(pathname + search)}`;
+}
 
 function reportAuthRequired() {
   if (authRequired) return;
   authRequired = true;
   authListeners.forEach((listener) => listener());
+  redirectToLogin();
 }
 
 export function subscribeAuthRequired(listener: () => void): () => void {
@@ -759,7 +771,7 @@ function failure(status: number, statusText: string, body: unknown, retryAfter: 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, { cache: "no-store", ...init });
+    res = await fetch(`${API_URL}${path}`, { cache: "no-store", credentials: "include", ...init });
   } catch (e) {
     if (isAbortError(e)) throw e;
     throw new ApiError("Cannot reach the CreatorShield API. Check your connection and that the backend is running.", 0);
@@ -785,7 +797,100 @@ const json = (body: unknown, method = "POST"): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+// ---------------------------------------------------------------------------- accounts
+
+export interface AuthOptions {
+  google: boolean;
+  email: boolean;
+  password: boolean;
+}
+
+export interface Usage {
+  used: number;
+  /** null: no monthly limit. */
+  limit: number | null;
+  cycle_start: string;
+  cycle_end: string;
+  /** False when the plan has ended or the account is suspended: new reviews are refused. */
+  open: boolean;
+}
+
+export interface Me {
+  method: "google" | "email" | "password" | "basic" | "local";
+  user: { email: string; name: string } | null;
+  is_admin: boolean;
+  workspace: {
+    id: string;
+    name: string;
+    kind: "creator" | "agency";
+    plan: string;
+    status: string;
+    paid_until: string | null;
+  };
+  usage: Usage;
+}
+
+export interface AdminAccount {
+  id: string;
+  name: string;
+  kind: string;
+  plan: string;
+  plan_label: string;
+  status: string;
+  review_limit: number | null;
+  paid_until: string | null;
+  created_at: string | null;
+  notes: string;
+  users: { email: string; active: boolean; google: boolean; admin: boolean }[];
+  last_login_at: string | null;
+  usage: Usage;
+  subscriptions: { id: string; kind: string; status: string; current_end: string | null }[];
+}
+
+export interface AdminActivity {
+  billing_events: { id: string; event: string; entity_id: string; received_at: string | null; processed: boolean; outcome: string }[];
+  emails: { to: string; kind: string; subject: string; status: string; at: string | null; detail: string }[];
+}
+
+export interface NewAccountInput {
+  email: string;
+  name?: string;
+  kind?: "creator" | "agency";
+  review_limit?: number | null;
+  days?: number | null;
+  send_invite?: boolean;
+}
+
+export interface AccountChange {
+  status?: "active" | "suspended" | "cancelled";
+  review_limit?: number;
+  unlimited?: boolean;
+  extend_days?: number;
+  notes?: string;
+}
+
+export const PLAN_LABELS: Record<string, string> = {
+  pilot: "Pilot",
+  manual: "Custom plan",
+  creator_monthly: "Creator · monthly",
+  creator_yearly: "Creator · yearly",
+  creator_month_pass: "Creator · one month",
+};
+
 export const api = {
+  authOptions: () => request<AuthOptions>("/api/auth/options"),
+  me: (signal?: AbortSignal) => request<Me>("/api/auth/me", { signal }),
+  logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
+  passwordLogin: (username: string, password: string) =>
+    request<{ ok: boolean }>("/api/auth/password", json({ username, password })),
+  emailLink: (email: string, next?: string) => request<{ sent: boolean }>("/api/auth/email", json({ email, next })),
+  verifyEmailLink: (token: string) => request<{ ok: boolean }>("/api/auth/email/verify", json({ token })),
+  googleStartUrl: (next?: string) => `${API_URL}/api/auth/google/start${next ? `?next=${enc(next)}` : ""}`,
+  adminAccounts: () => request<AdminAccount[]>("/api/admin/accounts"),
+  adminCreateAccount: (body: NewAccountInput) => request<{ id: string; email: string }>("/api/admin/accounts", json(body)),
+  adminUpdateAccount: (id: string, body: AccountChange) =>
+    request<{ id: string }>(`/api/admin/accounts/${enc(id)}`, json(body, "PATCH")),
+  adminActivity: () => request<AdminActivity>("/api/admin/activity"),
   settings: () => request<WorkspaceSettings>("/api/settings"),
   updateSettings: (patch: Partial<WorkspaceSettings>) => request<WorkspaceSettings>("/api/settings", json(patch, "PUT")),
   briefs: () => request<Brief[]>("/api/briefs"),
@@ -914,6 +1019,7 @@ function postForm<T>(
     signal?.addEventListener("abort", () => xhr.abort(), { once: true });
     xhr.onabort = () => reject(aborted());
     xhr.open("POST", `${API_URL}${path}`);
+    xhr.withCredentials = true; // the session cookie, when the API is on another origin (development)
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
     };

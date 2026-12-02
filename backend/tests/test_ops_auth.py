@@ -70,7 +70,8 @@ def test_every_download_and_page_requires_login(client: TestClient, path: str) -
     for creds in (None, ("agency-a", "wrong"), ("someone-else", AUTH[1])):
         r = client.get(path, auth=creds)
         assert r.status_code == 401, (path, creds, r.status_code)
-        assert "Basic" in r.headers["www-authenticate"]
+        # No Basic challenge: browsers get the app's own sign-in page instead of a password pop-up.
+        assert "www-authenticate" not in r.headers
         assert r.headers["cache-control"] == "no-store"
         assert r.headers["x-content-type-options"] == "nosniff"
         assert r.headers["x-frame-options"] == "DENY"
@@ -101,7 +102,10 @@ def test_writes_head_and_options_require_login(client: TestClient, method: str, 
 
 def test_auth_verify_for_the_gateway(client: TestClient) -> None:
     r = client.get("/auth/verify", auth=AUTH)
-    assert r.status_code == 200 and r.json() == {"agency_id": "agency-a"}
+    from app.tenancy import DEFAULT_WORKSPACE_ID
+
+    # The pilot login belongs to the pilot workspace.
+    assert r.status_code == 200 and r.json() == {"workspace_id": str(DEFAULT_WORKSPACE_ID)}
     assert r.headers["cache-control"] == "no-store"
 
 

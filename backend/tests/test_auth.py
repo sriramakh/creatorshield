@@ -37,7 +37,7 @@ def test_every_resource_requires_authentication():
         response = client.get(path)
         assert response.status_code == 401
         assert response.headers["cache-control"] == "no-store"
-        assert "Basic" in response.headers["www-authenticate"]
+        assert "www-authenticate" not in response.headers
 
 
 def test_agency_credentials_do_not_cross_deployments():
@@ -288,6 +288,15 @@ def test_client_address_trusts_forwarded_for_only_from_trusted_proxies():
 
 def test_require_login_fails_closed_outside_production():
     with pytest.raises(RuntimeError, match="REQUIRE_LOGIN"):
-        install_auth(FastAPI(), Settings(_env_file=None, app_env="development", require_login=True))
+        install_auth(
+            FastAPI(),
+            Settings(
+                _env_file=None,
+                app_env="development",
+                require_login=True,
+                google_client_id=None,
+                google_client_secret=None,
+            ),
+        )
     # Development without the flag stays open (local single-user use).
     install_auth(FastAPI(), Settings(_env_file=None, app_env="development"))

@@ -35,6 +35,7 @@ import {
   ToastProvider,
   type Command,
 } from "../ui";
+import { AccountNotice, AccountPanel } from "./AccountPanel";
 import { BrandMark } from "./BrandMark";
 import { Navigation } from "./Navigation";
 import { StatusChip } from "./StatusChip";
@@ -156,6 +157,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Navigation variant="sidebar" collapsed={collapsed} />
           </div>
           <div className="space-y-2 border-t border-line p-3 collapsed:px-2">
+            <AccountPanel className="collapsed:hidden" />
             <StatusChip className="w-full collapsed:hidden" />
             <div className="hidden justify-center collapsed:flex">
               <StatusChip compact />
@@ -200,6 +202,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           <main id="main" tabIndex={-1} className="flex-1 px-4 pt-6 pb-28 focus:outline-none md:px-6 md:pt-8 md:pb-12">
             <AuthNotice />
+            <AccountNotice />
             {children}
           </main>
           <footer className="hidden border-t border-line px-6 py-4 text-[12px] text-ink-3 md:block">
@@ -219,6 +222,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         <Navigation variant="sheet" collapsed={false} onNavigate={() => setSheetOpen(false)} />
         <div className="mt-6 space-y-3 border-t border-line pt-4">
+          <AccountPanel />
           <StatusChip className="w-full" />
           <div className="flex items-center gap-2 text-sm text-ink-2">
             <ThemeMenu side="bottom" /> Theme

@@ -126,15 +126,10 @@ def test_sponsorship_input_bounds():
 def test_sponsorship_survives_database_roundtrip():
     from datetime import UTC, datetime
 
-    from sqlalchemy import create_engine
-    from sqlalchemy.orm import Session
-
-    from app.db import Base
+    from app.db import get_sessionmaker
     from app.models import Analysis
 
-    engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
-    with Session(engine) as db:
+    with get_sessionmaker()() as db:
         row = Analysis(
             expires_at=datetime.now(UTC),
             platform="youtube_shorts",

@@ -40,15 +40,16 @@ def _now() -> datetime:
 # ---------------------------------------------------------------- OAuth
 
 
-def start_authorization(platform: str, settings: Settings) -> str:
+def start_authorization(platform: str, settings: Settings, binding: str | None = None) -> str:
+    """The provider's consent URL. binding (the workspace) must match when the flow completes."""
     with get_http_client() as http:
         if platform == "instagram":
             client = ig.InstagramClient(http, settings)
-            return client.authorize_url(create_oauth_state("instagram"))
+            return client.authorize_url(create_oauth_state("instagram", binding=binding))
         if platform == "youtube":
             yclient = yt.YouTubeClient(http, settings)
             verifier, challenge = pkce_pair()
-            state = create_oauth_state("youtube", {"verifier": verifier})
+            state = create_oauth_state("youtube", {"verifier": verifier}, binding=binding)
             return yclient.authorize_url(state, challenge)
     raise IntegrationError("Unknown platform.", 404)
 
@@ -73,9 +74,14 @@ def _upsert(db: Session, platform: str, external_id: str, **fields: Any) -> Plat
 
 
 def complete_authorization(
-    db: Session, platform: str, code: str, state: str, settings: Settings
+    db: Session,
+    platform: str,
+    code: str,
+    state: str,
+    settings: Settings,
+    binding: str | None = None,
 ) -> PlatformConnection:
-    payload = consume_oauth_state(state, platform)
+    payload = consume_oauth_state(state, platform, binding=binding)
     with get_http_client() as http:
         if platform == "instagram":
             client = ig.InstagramClient(http, settings)

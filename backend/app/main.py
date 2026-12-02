@@ -13,6 +13,8 @@ from typing import Any
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.auth_routes import router as auth_router
+from app.api.billing import router as billing_router
 from app.api.connections import router as connections_router
 from app.api.creator import router as creator_router
 from app.api.provenance import router as provenance_router
@@ -135,6 +137,19 @@ async def _send_json(send: Send, status: int, detail: str) -> None:
     await send({"type": "http.response.body", "body": body})
 
 
+def _ensure_default_workspace() -> None:
+    """The pilot workspace exists (created by the migration in production, here for development)."""
+    from app.accounts import ensure_default_workspace
+    from app.tenancy import system_session
+
+    try:
+        with system_session() as db:
+            ensure_default_workspace(db)
+            db.commit()
+    except Exception:  # the database may not be migrated yet in development
+        log.exception("could not create the default workspace")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
@@ -143,6 +158,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     verify_agency_database(settings)
     configure_logging(settings.log_level)
+    _ensure_default_workspace()
     kb = get_kb(str(settings.policy_kb_path))  # fail fast on an invalid KB
     log.info(
         "CreatorShield API starting: env=%s provider=%s kb=%s (%d rules)",
@@ -178,15 +194,11 @@ def create_app() -> FastAPI:
         settings.upload_tmp_dir.mkdir(parents=True, exist_ok=True)
         tempfile.tempdir = str(settings.upload_tmp_dir)
     app = FastAPI(title="CreatorShield AI API", version="0.2.0", lifespan=lifespan)
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_origins,
-        allow_methods=["GET", "POST", "PUT", "DELETE"],
-        allow_headers=["*"],
-    )
     # Inside authentication: unauthenticated requests are refused before any body is read.
     app.add_middleware(RequestBodyLimit)
 
+    app.include_router(auth_router)
+    app.include_router(billing_router)
     app.include_router(connections_router)
     app.include_router(creator_router)
     app.include_router(provenance_router)
@@ -194,6 +206,17 @@ def create_app() -> FastAPI:
     from app.auth import install_auth
 
     install_auth(app, settings)
+    # Outside authentication, so a 401 also carries CORS headers (the browser can read it and send
+    # people to the sign-in page) and preflights are answered before any login check. The session
+    # cookie crosses origins only in development (frontend :3000, API :8000); production serves both
+    # from one origin. Origins stay an explicit list.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_credentials=True,
+        allow_headers=["*"],
+    )
 
     # Registered last, so it is the outermost layer and also covers 401/403/413/429.
     @app.middleware("http")

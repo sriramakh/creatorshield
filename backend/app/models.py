@@ -24,17 +24,37 @@ from sqlalchemy import (
     String,
     Text,
     Uuid,
+    text,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
 from app.db import Base
+from app.tenancy import WORKSPACE_DEFAULT_SQL
 
 
 def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-class Analysis(Base):
+class TenantMixin:
+    """Customer data: owned by one workspace, isolated by row-level security (app.tenancy).
+
+    ``workspace_id`` is filled in by the database from the transaction's workspace, so code that
+    creates rows never sets it, and cannot set it to another workspace (the policy check refuses).
+    """
+
+    @declared_attr
+    def workspace_id(cls) -> Mapped[uuid.UUID]:  # noqa: N805
+        return mapped_column(
+            Uuid,
+            ForeignKey("workspaces.id", ondelete="CASCADE"),
+            index=True,
+            nullable=False,
+            server_default=text(WORKSPACE_DEFAULT_SQL),
+        )
+
+
+class Analysis(TenantMixin, Base):
     __tablename__ = "analyses"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -125,7 +145,7 @@ class Analysis(Base):
     )
 
 
-class Finding(Base):
+class Finding(TenantMixin, Base):
     __tablename__ = "findings"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -155,7 +175,7 @@ class Finding(Base):
     analysis: Mapped[Analysis] = relationship(back_populates="findings")
 
 
-class PlatformConnection(Base):
+class PlatformConnection(TenantMixin, Base):
     """An account connected through official OAuth. Tokens are stored encrypted."""
 
     __tablename__ = "platform_connections"
@@ -178,7 +198,7 @@ class PlatformConnection(Base):
     token_issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
-class RightsRecord(Base):
+class RightsRecord(TenantMixin, Base):
     """One entry in the rights ledger: something the creator owns, licensed or agreed.
 
     ``match_terms`` are the handles, names, labels or domains that identify the
@@ -206,7 +226,7 @@ class RightsRecord(Base):
     proof_content_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
-class MediaFingerprint(Base):
+class MediaFingerprint(TenantMixin, Base):
     """Compact, non-reversible fingerprint of a video (no frames or audio are kept)."""
 
     __tablename__ = "media_fingerprints"
@@ -234,7 +254,7 @@ class MediaFingerprint(Base):
     audio_fp: Mapped[list[int]] = mapped_column(JSON, default=list)  # Chromaprint raw
 
 
-class PaidLookup(Base):
+class PaidLookup(TenantMixin, Base):
     """Every paid third-party call (or cache hit) - drives the monthly budget cap."""
 
     __tablename__ = "paid_lookups"
@@ -261,7 +281,7 @@ class AgencyBinding(Base):
     agency_id: Mapped[str] = mapped_column(Text, nullable=False)
 
 
-class BrandBrief(Base):
+class BrandBrief(TenantMixin, Base):
     """A saved sponsor brief that reviews can be checked against."""
 
     __tablename__ = "brand_briefs"
@@ -277,12 +297,16 @@ class BrandBrief(Base):
 
 
 class WorkspaceSettings(Base):
-    """Preferences for this installation (one row)."""
+    """Preferences of one workspace (one row per workspace, created on first use)."""
 
     __tablename__ = "workspace_settings"
-    __table_args__ = (CheckConstraint("id = 1", name="single_workspace"),)
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        ForeignKey("workspaces.id", ondelete="CASCADE"),
+        primary_key=True,
+        server_default=text(WORKSPACE_DEFAULT_SQL),
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
@@ -295,7 +319,7 @@ class WorkspaceSettings(Base):
     onboarded: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class AnalysisStat(Base):
+class AnalysisStat(TenantMixin, Base):
     """Outcome of a completed review, without any of its content.
 
     Reviews are deleted after the retention period; these rows keep only what
@@ -318,3 +342,154 @@ class AnalysisStat(Base):
     severity_counts: Mapped[dict[str, int]] = mapped_column(JSON, default=dict)
     # Checklist group (disclosure, community, claims, rights, brief) -> open findings.
     group_counts: Mapped[dict[str, int]] = mapped_column(JSON, default=dict)
+
+
+# ------------------------------------------------------------------------------- accounts & billing
+# These tables have no row-level security: only the auth layer, billing and admin code use them.
+
+
+class Workspace(Base):
+    """A customer: an individual creator or an agency. Owns all of its data (TenantMixin rows)."""
+
+    __tablename__ = "workspaces"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+    name: Mapped[str] = mapped_column(String(200), default="")
+    kind: Mapped[str] = mapped_column(String(16), default="creator")  # creator | agency
+    # pilot | creator_monthly | creator_yearly | creator_month_pass | manual
+    plan: Mapped[str] = mapped_column(String(32), default="manual")
+    # active | past_due | halted | cancelled | completed | suspended
+    status: Mapped[str] = mapped_column(String(16), default="active")
+    # Reviews per monthly usage cycle; None = no limit.
+    review_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Usage cycles are calendar months counted from this moment (the first payment).
+    cycle_anchor: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # New reviews are accepted until this moment; None = no end (pilot, manual accounts).
+    paid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Usage alerts already sent, as "<cycle start ISO>:<80|100>".
+    usage_alerts: Mapped[list[str]] = mapped_column(JSON, default=list)
+    notes: Mapped[str] = mapped_column(Text, default="")
+
+
+class User(Base):
+    """A person who signs in (Google or an emailed link). Belongs to one workspace."""
+
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    email: Mapped[str] = mapped_column(String(254), unique=True, index=True)  # lower-case
+    name: Mapped[str] = mapped_column(String(200), default="")
+    google_sub: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    role: Mapped[str] = mapped_column(String(16), default="owner")  # owner | member
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AuthSession(Base):
+    """A signed-in browser. Only a hash of the cookie value is stored."""
+
+    __tablename__ = "auth_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # None for the pilot's shared username/password login.
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    method: Mapped[str] = mapped_column(String(16))  # google | email | password
+
+
+class LoginToken(Base):
+    """A single-use sign-in link sent by email. Only a hash of the token is stored."""
+
+    __tablename__ = "login_tokens"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"))
+
+
+class BillingSubscription(Base):
+    """A Razorpay subscription, or a one-time payment that bought a period of access."""
+
+    __tablename__ = "billing_subscriptions"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # sub_... or pay_...
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+    kind: Mapped[str] = mapped_column(String(16))  # subscription | one_time
+    workspace_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("workspaces.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    plan_id: Mapped[str] = mapped_column(String(64), default="")
+    plan: Mapped[str] = mapped_column(String(32), default="")
+    status: Mapped[str] = mapped_column(String(24), default="created")
+    email: Mapped[str] = mapped_column(String(254), default="")
+    contact: Mapped[str] = mapped_column(String(32), default="")
+    current_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    current_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_payment_id: Mapped[str] = mapped_column(String(64), default="")
+    amount_paise: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
+class BillingEvent(Base):
+    """Every verified webhook delivery, kept for audit and to ignore repeats."""
+
+    __tablename__ = "billing_events"
+
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)  # x-razorpay-event-id
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+    event: Mapped[str] = mapped_column(String(64))
+    entity_id: Mapped[str] = mapped_column(String(64), default="")
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    outcome: Mapped[str] = mapped_column(Text, default="")
+
+
+class UsageEvent(TenantMixin, Base):
+    """One counted review. Kept after the review itself is deleted, so usage survives retention."""
+
+    __tablename__ = "usage_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+    analysis_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    kind: Mapped[str] = mapped_column(String(16), default="review")
+
+
+class EmailLog(Base):
+    """Emails the app sent or tried to send. Never stores the body (it can hold sign-in links)."""
+
+    __tablename__ = "email_log"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+    to: Mapped[str] = mapped_column(String(254))
+    kind: Mapped[str] = mapped_column(String(48))
+    subject: Mapped[str] = mapped_column(String(300))
+    status: Mapped[str] = mapped_column(String(16))  # sent | failed | skipped
+    detail: Mapped[str] = mapped_column(Text, default="")
