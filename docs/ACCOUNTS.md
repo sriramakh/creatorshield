@@ -32,9 +32,15 @@ Data from before workspaces existed belongs to the pilot workspace
 | Username and password | the pilot workspace | `PILOT_USERNAME`, `PILOT_PASSWORD_HASH` (also accepted as HTTP Basic for scripts) |
 
 All three end in a session cookie (`__Host-cs_session`: HttpOnly, Secure, SameSite=Lax, 30 days sliding).
-Asking for an emailed link with an address that has no account sends that address a short "no
-account yet, here's how to subscribe" email instead (the page answers the same either way); an address
-in `ADMIN_EMAILS` gets an admin account. On someone's first sign-in (any method but the pilot password)
+**Sign-up (free trial).** With `TRIAL_REVIEWS` > 0 (default 3), anyone can sign up: "Continue with
+Google" creates the account at once; an emailed link for an unknown address is a sign-up link (kept in
+Redis, single use) and the account is created only when it is opened. A trial workspace has plan
+`trial` and `TRIAL_REVIEWS` reviews over its whole life (they never reset); at the limit, uploads get a
+402 that points to the pricing page and the customer and owner are emailed once. The owner gets "New
+free trial" for each sign-up. Paying with the same email upgrades the same workspace in place
+(monthly cycle from the payment; owner told "New subscriber (from free trial)"). With
+`TRIAL_REVIEWS=0` an unknown address instead gets a "no account yet, here's how to subscribe" email
+(the page answers the same either way). An address in `ADMIN_EMAILS` always gets an admin account. On someone's first sign-in (any method but the pilot password)
 they get a welcome email, unless a welcome was already sent to them (payers get one with their
 sign-in link).
 

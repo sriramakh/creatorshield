@@ -76,6 +76,9 @@ class Settings(BaseSettings):
     }
     # Access continues this long past a subscription's paid period while Razorpay retries a payment.
     billing_grace_days: int = 3
+    # Free reviews for someone who signs up (Google or emailed link) without paying; 0 = no sign-up,
+    # accounts only come from a payment or the admin page.
+    trial_reviews: int = 3
     # Where customers renew or change their plan.
     pricing_url: str = "https://caegis.club/in/pricing"
 

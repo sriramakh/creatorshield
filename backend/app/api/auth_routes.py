@@ -23,10 +23,12 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from app.accounts import (
+    TRIAL_PLAN,
     Identity,
     can_sign_in,
     consume_login_token,
     create_session,
+    create_trial,
     end_session,
     ensure_default_workspace,
     find_user,
@@ -34,6 +36,7 @@ from app.accounts import (
     issue_login_token,
     login_link,
     normalize_email,
+    token_hash,
 )
 from app.auth import AuthBusy, client_address, parse_trusted_proxies, session_cookie_name
 from app.billing.razorpay import PLAN_LABELS
@@ -47,7 +50,7 @@ from app.integrations.common import (
     pkce_pair,
 )
 from app.models import EmailLog, User, Workspace
-from app.notify import Email, send_all
+from app.notify import Email, owner_emails, send_all
 from app.tenancy import DEFAULT_WORKSPACE_ID, system_session
 
 log = logging.getLogger(__name__)
@@ -145,7 +148,12 @@ def welcome_email(db: Any, user: User, settings: Settings) -> Email | None:
         return None
     ws = db.get(Workspace, user.workspace_id)
     plan = ""
-    if ws is not None:
+    if ws is not None and ws.plan == TRIAL_PLAN:
+        plan = (
+            f"Your free trial includes {ws.review_limit} video reviews. When you want more, "
+            f"subscribe with {user.email} and this account upgrades straight away."
+        )
+    elif ws is not None:
         plan = f"Your plan: {PLAN_LABELS.get(ws.plan, ws.plan)}"
         plan += f", {ws.review_limit} video reviews a month." if ws.review_limit else "."
     first = (user.name or "").split(" ")[0]
@@ -180,6 +188,7 @@ def options() -> dict[str, bool]:
         "google": settings.google_login_configured,
         "email": settings.email_configured,
         "password": bool(settings.pilot_username and settings.pilot_password_hash),
+        "signup": settings.trial_reviews > 0,
     }
 
 
@@ -270,6 +279,39 @@ async def password_login(
 # ------------------------------------------------------------------------------- emailed link
 
 
+SIGNUP_PREFIX = "su."  # "." never appears in sign-in link tokens (token_urlsafe)
+_SIGNUP_KEY = "creatorshield:signup:"
+
+
+def _issue_signup(email: str, settings: Settings) -> str:
+    """A single-use link that creates a trial account for ``email`` when it is opened.
+
+    Kept in Redis (only its hash as the key), so no account exists until the address is confirmed.
+    """
+    from app.jobs import get_redis
+
+    token = SIGNUP_PREFIX + secrets.token_urlsafe(32)
+    get_redis().set(_SIGNUP_KEY + token_hash(token), email, ex=settings.login_link_minutes * 60)
+    return token
+
+
+def _consume_signup(token: str) -> str | None:
+    from app.jobs import get_redis
+
+    raw = get_redis().getdel(_SIGNUP_KEY + token_hash(token))
+    if raw is None:
+        return None
+    return raw.decode() if isinstance(raw, bytes) else str(raw)
+
+
+def new_trial_emails(user: User) -> list[Email]:
+    return owner_emails(
+        f"New free trial: {user.email}",
+        f"{user.email} signed up for a free trial.\nWorkspace: {user.workspace_id}",
+        "owner_new_trial",
+    )
+
+
 class EmailLinkRequest(BaseModel):
     email: str = Field(max_length=254)
     next: str | None = Field(default=None, max_length=500)
@@ -294,7 +336,17 @@ def request_email_link(
         user = find_user(db, email)
         if user is None and is_admin_email(email, settings):
             user = _admin_user(db, email)
-        if user is None:
+        if user is None and settings.trial_reviews > 0:
+            # New here: a link that starts a free trial once they open it.
+            try:
+                signup = _issue_signup(email, settings)
+            except Exception:
+                log.exception("could not issue a sign-up link")
+                raise HTTPException(
+                    503, "Sign-up is unavailable right now. Try again shortly."
+                ) from None
+            background.add_task(send_all, [_signup_email(email, signup, settings)])
+        elif user is None:
             # No account: tell the address how to get one (the page answers the same either way).
             background.add_task(send_all, [_no_account_email(email, settings)])
         elif can_sign_in(db, user):
@@ -321,6 +373,22 @@ def request_email_link(
     return {"sent": True}
 
 
+def _signup_email(email: str, token: str, settings: Settings) -> Email:
+    return Email(
+        to=email,
+        subject="Start your free Caegis trial",
+        text=(
+            "Confirm your email to create your Caegis account. Your free trial includes "
+            f"{settings.trial_reviews} video reviews, no payment needed.\n\n"
+            f"The link works once and expires in {settings.login_link_minutes} minutes. "
+            "If you didn't ask for it, you can ignore this email and no account is created."
+        ),
+        kind="signup_link",
+        action_url=login_link(token, settings),
+        action_label="Create my account",
+    )
+
+
 def _no_account_email(email: str, settings: Settings) -> Email:
     return Email(
         to=email,
@@ -339,6 +407,26 @@ def _no_account_email(email: str, settings: Settings) -> Email:
     )
 
 
+def _signup_user(db: Any, token: str, owner_mail: list[Email]) -> User | None:
+    """The account for a confirmed sign-up link: a new free trial, or the account that the address
+    got in the meantime (a payment, say). None when the link is spent, expired or the account is
+    suspended."""
+    try:
+        email = _consume_signup(token)
+    except Exception:
+        log.exception("could not read a sign-up link")
+        raise HTTPException(503, "Sign-up is unavailable right now. Try again shortly.") from None
+    if email is None:
+        return None
+    user = find_user(db, email)
+    if user is None:
+        user = create_trial(db, email)
+        db.flush()
+        owner_mail.extend(new_trial_emails(user))
+        return user
+    return user if can_sign_in(db, user) else None
+
+
 class EmailLinkVerify(BaseModel):
     token: str = Field(min_length=10, max_length=200)
 
@@ -348,8 +436,12 @@ def verify_email_link(
     body: EmailLinkVerify, response: Response, background: BackgroundTasks
 ) -> dict[str, bool]:
     settings = get_settings()
+    extra: list[Email] = []
     with system_session() as db:
-        user = consume_login_token(db, body.token)
+        if body.token.startswith(SIGNUP_PREFIX):
+            user = _signup_user(db, body.token, extra)
+        else:
+            user = consume_login_token(db, body.token)
         if user is None:
             db.commit()  # the token is spent even when refused
             raise HTTPException(
@@ -359,7 +451,9 @@ def verify_email_link(
         welcome = welcome_email(db, user, settings)
         db.commit()
     if welcome is not None:
-        background.add_task(send_all, [welcome])
+        extra.insert(0, welcome)
+    if extra:
+        background.add_task(send_all, extra)
     _set_session_cookie(response, token, settings)
     return {"ok": True}
 
@@ -455,8 +549,11 @@ def google_identity(code: str, verifier: str, nonce: str, settings: Settings) ->
     return claims
 
 
-def _google_user(claims: dict[str, Any], settings: Settings) -> tuple[str, Email | None] | str:
-    """Find (or, for administrators, create) the account: (cookie, welcome email) or an error."""
+def _google_user(claims: dict[str, Any], settings: Settings) -> tuple[str, list[Email]] | str:
+    """Find or create the account: (cookie, emails to send) or an error code.
+
+    Addresses in ADMIN_EMAILS join the pilot workspace; anyone else new starts a free trial (when
+    TRIAL_REVIEWS > 0)."""
     email = normalize_email(str(claims.get("email") or ""))
     sub = str(claims.get("sub") or "")[:64]
     if not email or not sub:
@@ -465,8 +562,13 @@ def _google_user(claims: dict[str, Any], settings: Settings) -> tuple[str, Email
         from sqlalchemy import select
 
         user = db.scalar(select(User).where(User.google_sub == sub)) or find_user(db, email)
+        mail: list[Email] = []
         if user is None and is_admin_email(email, settings):
             user = _admin_user(db, email, str(claims.get("name") or ""))
+        elif user is None and settings.trial_reviews > 0:
+            user = create_trial(db, email, name=str(claims.get("name") or "")[:200])
+            db.flush()
+            mail += new_trial_emails(user)
         if user is None:
             db.commit()
             return "no_account"
@@ -483,7 +585,7 @@ def _google_user(claims: dict[str, Any], settings: Settings) -> tuple[str, Email
         token = create_session(db, user.workspace_id, "google", user.id)
         welcome = welcome_email(db, user, settings)
         db.commit()
-        return token, welcome
+        return token, ([welcome] if welcome else []) + mail
 
 
 @router.get("/google/callback", include_in_schema=False)
@@ -514,9 +616,9 @@ def google_callback(
     result = _google_user(claims, settings)
     if isinstance(result, str):
         return fail(result)
-    token, welcome = result
-    if welcome is not None:
-        background.add_task(send_all, [welcome])
+    token, mail = result
+    if mail:
+        background.add_task(send_all, mail)
     response = RedirectResponse(_frontend(_safe_next(payload.get("next")), settings), 303)
     response.delete_cookie(LOGIN_BINDING_COOKIE, path="/api/auth/google")
     _set_session_cookie(response, token, settings)

@@ -7,6 +7,8 @@ import { shortDate, signOut, useAccount } from "@/lib/account";
 import { cn } from "@/lib/cn";
 import { Button, Callout } from "../ui";
 
+const PRICING_URL = "https://caegis.club/in/pricing";
+
 /** Who is signed in, their plan and this cycle's usage; sign out; admin link. */
 export function AccountPanel({ className }: { className?: string }) {
   const { me } = useAccount();
@@ -26,9 +28,15 @@ export function AccountPanel({ className }: { className?: string }) {
         <div>
           <div className="flex justify-between gap-2">
             <span>
-              {u.used} / {u.limit} reviews
+              {u.used} / {u.limit} {u.trial ? "free reviews" : "reviews"}
             </span>
-            <span className="text-ink-3">resets {new Date(u.cycle_end).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
+            {u.trial ? (
+              <a className="font-medium text-accent hover:underline" href={PRICING_URL}>
+                Subscribe
+              </a>
+            ) : (
+              <span className="text-ink-3">resets {new Date(u.cycle_end).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
+            )}
           </div>
           <div
             className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-3"
@@ -72,7 +80,7 @@ export function AccountNotice() {
         title={me.workspace.status === "suspended" ? "This account is suspended" : "Your plan has ended"}
         action={
           me.workspace.status === "suspended" ? undefined : (
-            <a className="text-sm font-medium text-accent hover:underline" href="https://caegis.club/in/pricing">
+            <a className="text-sm font-medium text-accent hover:underline" href={PRICING_URL}>
               Renew
             </a>
           )
@@ -84,7 +92,25 @@ export function AccountNotice() {
       </Callout>
     );
   }
-  if (u.limit === null || u.used < Math.ceil(u.limit * 0.8)) return null;
+  if (u.limit === null) return null;
+  if (u.trial) {
+    const left = Math.max(0, u.limit - u.used);
+    const subscribe = (
+      <a className="text-sm font-medium text-accent hover:underline" href={PRICING_URL}>
+        See plans
+      </a>
+    );
+    return left === 0 ? (
+      <Callout tone="danger" className="mb-6" title="You've used your free reviews" action={subscribe}>
+        Subscribe with {me.user?.email ?? "this email"} to keep reviewing. Your account upgrades as soon as the payment goes through.
+      </Callout>
+    ) : (
+      <Callout tone="info" className="mb-6" title={`Free trial: ${left} of ${u.limit} reviews left`} action={subscribe}>
+        Upload a video before you post it to see what Caegis finds. When you want more, subscribe with the same email.
+      </Callout>
+    );
+  }
+  if (u.used < Math.ceil(u.limit * 0.8)) return null;
   const full = u.used >= u.limit;
   return (
     <Callout tone={full ? "danger" : "warning"} className="mb-6" title={full ? "You've used all your reviews for this cycle" : `${u.used} of ${u.limit} reviews used`}>

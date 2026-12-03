@@ -52,6 +52,7 @@ ENDED_EVENTS = {"subscription.halted", "subscription.cancelled", "subscription.c
 PLAN_LABELS = {
     "pilot": "Pilot",
     "manual": "Custom plan",
+    "trial": "Free trial",
     "creator_monthly": "Individual Creator (monthly)",
     "creator_yearly": "Individual Creator (yearly)",
     "creator_month_pass": "Individual Creator (one month)",
@@ -355,7 +356,8 @@ def _activate(
         user = create_customer(db, email, workspace_name=email)
     ws = db.get(Workspace, user.workspace_id, with_for_update=True)
     assert ws is not None
-    was_open = not new_account and workspace_open(ws, at) and ws.plan != "manual"
+    from_trial = not new_account and ws.plan == "trial"
+    was_open = not new_account and workspace_open(ws, at) and ws.plan not in ("manual", "trial")
     ws.kind = "creator"
     ws.plan = str(conf["plan"])
     ws.review_limit = int(conf["review_limit"]) if conf.get("review_limit") is not None else None
@@ -370,38 +372,53 @@ def _activate(
     db.flush()
 
     emails: list[Email] = []
-    if new_account or not was_open:
+    if new_account or from_trial:
         token = issue_login_token(db, user, timedelta(days=settings.welcome_link_days))
         emails.append(
             Email(
                 to=email,
                 subject="Your Caegis account is ready"
                 if new_account
-                else "Your Caegis plan is active again",
+                else "Your Caegis subscription is active",
                 text=(
                     f"Thanks for subscribing to Caegis ({plan_label}). Your account is active "
-                    "and includes "
-                    f"{ws.review_limit} video reviews a month.\n\n"
+                    f"and includes {ws.review_limit} video reviews a month.\n\n"
                     "Sign in with the button below (the link works once, for "
-                    f"{settings.welcome_link_days} "
-                    f'days), or choose "Continue with Google" on the sign-in page using {email}.'
-                    if new_account
-                    else f"Your Caegis plan ({plan_label}) is active again until "
-                    f"{_date(ws.paid_until)}."
+                    f'{settings.welcome_link_days} days), or choose "Continue with Google" on the '
+                    f"sign-in page using {email}."
                 ),
-                kind="welcome" if new_account else "reactivated",
+                kind="welcome",
                 action_url=login_link(token, settings),
                 action_label="Sign in to Caegis",
             )
         )
-    title = "New subscriber" if new_account else ("Renewal" if was_open else "Reactivated")
+    elif not was_open:
+        token = issue_login_token(db, user, timedelta(days=settings.welcome_link_days))
+        emails.append(
+            Email(
+                to=email,
+                subject="Your Caegis plan is active again",
+                text=f"Your Caegis plan ({plan_label}) is active again until "
+                f"{_date(ws.paid_until)}.",
+                kind="reactivated",
+                action_url=login_link(token, settings),
+                action_label="Sign in to Caegis",
+            )
+        )
+    if new_account or from_trial:
+        title = "New subscriber" + (" (from free trial)" if from_trial else "")
+    else:
+        title = "Renewal" if was_open else "Reactivated"
     emails += owner_emails(
         f"{title}: {email} ({plan_label})",
         f"{title}: {email}\nPlan: {plan_label}\nAmount: {amount}\nReference: {rec.id} ({event})\n"
         f"Access until: {_date(ws.paid_until)}\nWorkspace: {ws.id}",
-        "owner_new_subscriber" if new_account else "owner_payment",
+        "owner_new_subscriber" if new_account or from_trial else "owner_payment",
     )
-    outcome = "account created" if new_account else ("renewed" if was_open else "reactivated")
+    if new_account or from_trial:
+        outcome = "account created" if new_account else "upgraded from trial"
+    else:
+        outcome = "renewed" if was_open else "reactivated"
     return f"{outcome}: {email} until {ws.paid_until.isoformat()}", emails
 
 

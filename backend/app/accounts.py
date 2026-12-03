@@ -228,6 +228,19 @@ def create_customer(
     return user
 
 
+TRIAL_PLAN = "trial"
+
+
+def create_trial(db: Session, email: str, *, name: str = "") -> User:
+    """A self-service sign-up: a creator workspace with TRIAL_REVIEWS free reviews in total."""
+    user = create_customer(db, email, name=name, workspace_name=email)
+    ws = db.get(Workspace, user.workspace_id)
+    assert ws is not None
+    ws.plan = TRIAL_PLAN
+    ws.review_limit = get_settings().trial_reviews
+    return user
+
+
 def purge_expired_auth(db: Session) -> None:
     at = now()
     db.execute(delete(AuthSession).where(AuthSession.expires_at < at))

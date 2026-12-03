@@ -803,6 +803,8 @@ export interface AuthOptions {
   google: boolean;
   email: boolean;
   password: boolean;
+  /** New people can sign up (Google or email) for a free trial. */
+  signup?: boolean;
 }
 
 export interface Usage {
@@ -813,6 +815,8 @@ export interface Usage {
   cycle_end: string;
   /** False when the plan has ended or the account is suspended: new reviews are refused. */
   open: boolean;
+  /** A free trial: the limit covers the whole trial, it never resets. */
+  trial?: boolean;
 }
 
 export interface Me {
@@ -872,6 +876,7 @@ export interface AccountChange {
 export const PLAN_LABELS: Record<string, string> = {
   pilot: "Pilot",
   manual: "Custom plan",
+  trial: "Free trial",
   creator_monthly: "Creator · monthly",
   creator_yearly: "Creator · yearly",
   creator_month_pass: "Creator · one month",

@@ -18,7 +18,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.accounts import workspace_open
+from app.accounts import TRIAL_PLAN, workspace_open
 from app.config import get_settings
 from app.models import UsageEvent, User, Workspace
 from app.notify import Email, owner_emails
@@ -53,6 +53,17 @@ def cycle_window(anchor: datetime | None, at: datetime | None = None) -> tuple[d
     return start, _add_months(anchor, months + 1)
 
 
+# A free trial's reviews count over the whole life of the account, not per month.
+TRIAL_WINDOW_END = datetime(9999, 1, 1, tzinfo=UTC)
+
+
+def usage_window(ws: Workspace, at: datetime | None = None) -> tuple[datetime, datetime]:
+    """The period whose reviews count against the limit: the monthly cycle, or the whole trial."""
+    if ws.plan == TRIAL_PLAN:
+        return ws.created_at, TRIAL_WINDOW_END
+    return cycle_window(ws.cycle_anchor, at)
+
+
 def used_in_cycle(db: Session, ws: Workspace, start: datetime, end: datetime) -> int:
     return int(
         db.scalar(
@@ -70,10 +81,11 @@ def used_in_cycle(db: Session, ws: Workspace, start: datetime, end: datetime) ->
 
 def usage_summary(db: Session, ws: Workspace, at: datetime | None = None) -> dict[str, object]:
     at = at or datetime.now(UTC)
-    start, end = cycle_window(ws.cycle_anchor, at)
+    start, end = usage_window(ws, at)
     return {
         "used": used_in_cycle(db, ws, start, end),
         "limit": ws.review_limit,
+        "trial": ws.plan == TRIAL_PLAN,
         "cycle_start": start.isoformat(),
         "cycle_end": end.isoformat(),
         "open": workspace_open(ws, at),
@@ -113,13 +125,19 @@ def precheck_review(db: Session) -> None:
     if not workspace_open(ws, at):
         raise HTTPException(402, closed_message(ws))
     if ws.review_limit is not None:
-        start, end = cycle_window(ws.cycle_anchor, at)
+        start, end = usage_window(ws, at)
         if used_in_cycle(db, ws, start, end) >= ws.review_limit:
-            raise HTTPException(402, limit_message(ws.review_limit, end))
+            raise HTTPException(402, limit_message(ws, end))
     db.commit()  # end the read transaction; the counted check happens in reserve_review
 
 
-def limit_message(limit: int, cycle_end: datetime) -> str:
+def limit_message(ws: Workspace, cycle_end: datetime) -> str:
+    limit = ws.review_limit or 0
+    if ws.plan == TRIAL_PLAN:
+        return (
+            f"You've used your {limit} free reviews. Subscribe at {get_settings().pricing_url} "
+            "with the email you signed up with and your account upgrades straight away."
+        )
     return (
         f"You've used all {limit} reviews in this billing cycle. It resets on {_date(cycle_end)}. "
         "To add reviews now, email hello@caegis.club."
@@ -136,10 +154,10 @@ def reserve_review(db: Session, analysis_id: uuid.UUID) -> list[Email]:
     at = datetime.now(UTC)
     if not workspace_open(ws, at):
         raise HTTPException(402, closed_message(ws))
-    start, end = cycle_window(ws.cycle_anchor, at)
+    start, end = usage_window(ws, at)
     used = used_in_cycle(db, ws, start, end)
     if ws.review_limit is not None and used >= ws.review_limit:
-        raise HTTPException(402, limit_message(ws.review_limit, end))
+        raise HTTPException(402, limit_message(ws, end))
     db.add(UsageEvent(workspace_id=ws.id, analysis_id=analysis_id, kind="review"))
     if ws.review_limit is None:
         return []
@@ -148,6 +166,8 @@ def reserve_review(db: Session, analysis_id: uuid.UUID) -> list[Email]:
     sent = [a for a in (ws.usage_alerts or []) if a.startswith(start.isoformat())]
     for level in ALERT_LEVELS:
         key = f"{start.isoformat()}:{level}"
+        if ws.plan == TRIAL_PLAN and level < 100:
+            continue  # a trial is a handful of reviews: only "used up" is worth an email
         if used >= math.ceil(ws.review_limit * level / 100) and key not in sent:
             sent.append(key)
             emails += _alert_emails(db, ws, level, used, end)
@@ -159,6 +179,28 @@ def _alert_emails(db: Session, ws: Workspace, level: int, used: int, end: dateti
     limit = ws.review_limit or 0
     settings = get_settings()
     users = db.scalars(select(User).where(User.workspace_id == ws.id, User.active.is_(True))).all()
+    if ws.plan == TRIAL_PLAN:
+        who = ", ".join(u.email for u in users) or ws.name
+        return [
+            Email(
+                to=u.email,
+                subject="You've used your free Caegis reviews",
+                text=(
+                    f"You've used the {limit} free video reviews in your Caegis trial.\n\n"
+                    f"To keep reviewing, subscribe with {u.email}. Your account upgrades as soon "
+                    "as the payment goes through, and you keep signing in the same way.\n\n"
+                    "Questions? Just reply to this email."
+                ),
+                kind="trial_used",
+                action_url=settings.pricing_url,
+                action_label="See plans",
+            )
+            for u in users
+        ] + owner_emails(
+            f"Trial used up: {who}",
+            f"{who} has used all {limit} free trial reviews.\nWorkspace: {ws.id}",
+            "owner_trial_used",
+        )
     if level >= 100:
         subject = "You've used all your Caegis reviews for this cycle"
         body = (

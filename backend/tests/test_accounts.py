@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
 
-from app.accounts import create_customer, create_session
+from app.accounts import create_customer, create_session, create_trial, find_user
 from app.auth import SESSION_COOKIE_SECURE, hash_password
 from app.billing.usage import cycle_window, reserve_review
 from app.config import get_settings
@@ -277,6 +277,7 @@ def test_pages_redirect_to_login_and_the_api_answers_401(app_client: TestClient)
         "google": True,
         "email": True,
         "password": True,
+        "signup": True,
     }
 
 
@@ -314,11 +315,10 @@ def test_emailed_sign_in_link_works_once(app_client: TestClient, outbox: list[Em
     assert post(app_client, "/api/auth/email", json={"email": "nobody@example.com"}).json() == {
         "sent": True
     }
-    # Same answer on the page (it cannot be used to find accounts); the address is told how to
-    # get one.
-    (no_account,) = outbox
-    assert no_account.to == "nobody@example.com" and no_account.kind == "no_account"
-    assert no_account.action_url and "pricing" in no_account.action_url
+    # Same answer on the page (it cannot be used to find accounts); the address gets a sign-up
+    # link instead of a sign-in link.
+    (signup,) = outbox
+    assert signup.to == "nobody@example.com" and signup.kind == "signup_link"
     outbox.clear()
     assert post(app_client, "/api/auth/email", json={"email": "Maya@Example.com"}).json() == {
         "sent": True
@@ -384,7 +384,14 @@ def test_google_sign_in_for_customers_and_admins(
     app_client: TestClient, google: FakeGoogle, outbox: list[Email]
 ) -> None:
     r = google_sign_in(app_client, google, "stranger@example.com")
-    assert r.headers["location"] == f"{ORIGIN}/login?error=no_account"
+    assert r.headers["location"] == f"{ORIGIN}/briefs"
+    me = app_client.get("/api/auth/me").json()
+    assert me["workspace"]["plan"] == "trial" and me["usage"]["limit"] == 3
+    assert me["usage"]["trial"] is True and me["is_admin"] is False
+    assert sorted(m.kind for m in outbox) == ["owner_new_trial", "welcome_signin"]
+    assert "3 video reviews" in next(m for m in outbox if m.kind == "welcome_signin").text
+    outbox.clear()
+    app_client.cookies.clear()
 
     ws, _ = customer("maya@example.com")
     r = google_sign_in(app_client, google, "maya@example.com")
@@ -791,3 +798,80 @@ def test_admin_can_resend_a_sign_in_link(app_client: TestClient, outbox: list[Em
         post(app_client, "/api/auth/email/verify", json={"token": token_from(message)}).status_code
         == 200
     )
+
+
+def test_email_sign_up_starts_a_free_trial(app_client: TestClient, outbox: list[Email]) -> None:
+
+    post(app_client, "/api/auth/email", json={"email": "New@Example.com"})
+    (message,) = outbox
+    assert message.kind == "signup_link" and message.to == "new@example.com"
+    with system_session() as db:  # nothing is created until the link is opened
+        assert find_user(db, "new@example.com") is None
+    token = token_from(message)
+    assert token.startswith("su.")
+    outbox.clear()
+    assert post(app_client, "/api/auth/email/verify", json={"token": token}).status_code == 200
+    me = app_client.get("/api/auth/me").json()
+    assert me["user"]["email"] == "new@example.com" and me["workspace"]["plan"] == "trial"
+    assert me["usage"] == {**me["usage"], "used": 0, "limit": 3, "trial": True, "open": True}
+    assert sorted(m.kind for m in outbox) == ["owner_new_trial", "welcome_signin"]
+    app_client.cookies.clear()
+    assert post(app_client, "/api/auth/email/verify", json={"token": token}).status_code == 400
+
+    # Three reviews in total (not per month), then a 402 that says how to subscribe.
+    with system_session() as db:
+        user = find_user(db, "new@example.com")
+        assert user is not None
+        ws_id = user.workspace_id
+        ws = db.get(Workspace, ws_id)
+        assert ws is not None
+        ws.created_at = datetime.now(UTC) - timedelta(days=70)  # a trial spans months
+        db.commit()
+    sent: list[str] = []
+    for _ in range(3):
+        with workspace_session(ws_id) as db:
+            sent += [m.kind for m in reserve_review(db, uuid.uuid4())]
+            db.commit()
+    assert sent == ["trial_used", "owner_trial_used"]
+    with workspace_session(ws_id) as db, pytest.raises(HTTPException) as exc:
+        reserve_review(db, uuid.uuid4())
+    assert exc.value.status_code == 402 and "3 free reviews" in exc.value.detail
+
+
+def test_without_trials_an_unknown_address_is_told_how_to_subscribe(
+    app_client: TestClient, outbox: list[Email], google: FakeGoogle, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TRIAL_REVIEWS", "0")
+    get_settings.cache_clear()
+    assert app_client.get("/api/auth/options").json()["signup"] is False
+    post(app_client, "/api/auth/email", json={"email": "nobody@example.com"})
+    (message,) = outbox
+    assert message.kind == "no_account" and message.action_url
+    assert "pricing" in message.action_url
+    r = google_sign_in(app_client, google, "stranger@example.com")
+    assert r.headers["location"] == f"{ORIGIN}/login?error=no_account"
+
+
+def test_paying_upgrades_a_trial_account_in_place(
+    app_client: TestClient, outbox: list[Email]
+) -> None:
+    with system_session() as db:
+        user = create_trial(db, "maya@example.com")
+        db.commit()
+        ws_id = user.workspace_id
+    end = int(time.time()) + 30 * 86400
+    assert (
+        deliver(app_client, sub_event("subscription.activated", end=end), "evt_t").status_code
+        == 200
+    )
+    with system_session() as db:
+        ws = db.get(Workspace, ws_id)
+        assert ws is not None and ws.plan == "creator_monthly" and ws.review_limit == 100
+        assert ws.cycle_anchor is not None and ws.paid_until is not None
+        assert db.scalar(select(func.count()).select_from(Workspace)) == 2  # pilot + maya
+    kinds = sorted(m.kind for m in outbox)
+    assert kinds == ["owner_new_subscriber", "welcome"], kinds
+    welcome = next(m for m in outbox if m.kind == "welcome")
+    assert welcome.subject == "Your Caegis subscription is active"
+    owner = next(m for m in outbox if m.kind == "owner_new_subscriber")
+    assert "from free trial" in owner.subject

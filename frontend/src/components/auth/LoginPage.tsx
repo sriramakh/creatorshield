@@ -98,8 +98,12 @@ export function LoginPage() {
           <BrandMark />
         </div>
         <div className="rounded-[12px] border border-line bg-surface p-6 shadow-[var(--shadow-pop)]">
-          <h1 className="text-xl font-semibold text-ink">Sign in to {BRAND.name}</h1>
-          <p className="mt-1 text-sm text-ink-2">Use the email address you subscribed with.</p>
+          <h1 className="text-xl font-semibold text-ink">{options?.signup ? `Sign in or sign up` : `Sign in to ${BRAND.name}`}</h1>
+          <p className="mt-1 text-sm text-ink-2">
+            {options?.signup
+              ? `New here? Continue with Google or your email to start a free trial. Subscribers: use the email you paid with.`
+              : "Use the email address you subscribed with."}
+          </p>
 
           {errorCode && ERRORS[errorCode] && (
             <Callout tone="danger" className="mt-4">
@@ -130,7 +134,9 @@ export function LoginPage() {
               )}
               {sentTo ? (
                 <Callout tone="success" className="mt-4" title="Check your email">
-                  We&apos;ve emailed {sentTo}. If it has a {BRAND.name} account, the email has your sign-in link (it works once, for 30 minutes). If not, it explains how to get one.
+                  {options.signup
+                    ? `We've emailed ${sentTo} a link to sign in, or to create your free trial account if you're new. It works once, for 30 minutes.`
+                    : `We've emailed ${sentTo}. If it has a ${BRAND.name} account, the email has your sign-in link (it works once, for 30 minutes). If not, it explains how to get one.`}
                 </Callout>
               ) : (
                 <form onSubmit={sendLink} className="space-y-3">
@@ -148,7 +154,7 @@ export function LoginPage() {
                     )}
                   </Field>
                   <Button type="submit" variant={options.google ? "secondary" : "primary"} size="lg" className="w-full" loading={busy === "email"}>
-                    Email me a sign-in link
+                    {options.signup ? "Continue with email" : "Email me a sign-in link"}
                   </Button>
                 </form>
               )}
@@ -194,7 +200,7 @@ export function LoginPage() {
           )}
         </div>
         <p className="mt-6 text-center text-[13px] text-ink-3">
-          No account yet?{" "}
+          {options?.signup ? "Want a full plan?" : "No account yet?"}{" "}
           <a href="https://caegis.club/pricing" className="font-medium text-accent hover:underline">
             See plans
           </a>
