@@ -314,15 +314,22 @@ def test_emailed_sign_in_link_works_once(app_client: TestClient, outbox: list[Em
     assert post(app_client, "/api/auth/email", json={"email": "nobody@example.com"}).json() == {
         "sent": True
     }
-    assert outbox == []  # same answer, no email: cannot be used to find accounts
+    # Same answer on the page (it cannot be used to find accounts); the address is told how to
+    # get one.
+    (no_account,) = outbox
+    assert no_account.to == "nobody@example.com" and no_account.kind == "no_account"
+    assert no_account.action_url and "pricing" in no_account.action_url
+    outbox.clear()
     assert post(app_client, "/api/auth/email", json={"email": "Maya@Example.com"}).json() == {
         "sent": True
     }
     (message,) = outbox
     assert message.to == "maya@example.com" and message.kind == "login_link"
     token = token_from(message)
+    outbox.clear()
     assert post(app_client, "/api/auth/email/verify", json={"token": token}).status_code == 200
     assert app_client.get("/api/auth/me").json()["user"]["email"] == "maya@example.com"
+    assert [m.kind for m in outbox] == ["welcome_signin"]
     app_client.cookies.clear()
     assert post(app_client, "/api/auth/email/verify", json={"token": token}).status_code == 400
 
@@ -374,7 +381,7 @@ def google_sign_in(
 
 
 def test_google_sign_in_for_customers_and_admins(
-    app_client: TestClient, google: FakeGoogle
+    app_client: TestClient, google: FakeGoogle, outbox: list[Email]
 ) -> None:
     r = google_sign_in(app_client, google, "stranger@example.com")
     assert r.headers["location"] == f"{ORIGIN}/login?error=no_account"
@@ -390,9 +397,46 @@ def test_google_sign_in_for_customers_and_admins(
             == "g-maya@example.com"
         )
 
+    assert [(m.to, m.kind) for m in outbox] == [("maya@example.com", "welcome_signin")]
+    assert "Hi Maya," in outbox[0].text and "Your plan:" in outbox[0].text
+
     app_client.cookies.clear()
     r = google_sign_in(app_client, google, "owner@caegis.club")
     assert r.headers["location"] == f"{ORIGIN}/briefs"
+    me = app_client.get("/api/auth/me").json()
+    assert me["is_admin"] is True and me["workspace"]["id"] == str(DEFAULT_WORKSPACE_ID)
+    assert outbox[-1].to == "owner@caegis.club" and outbox[-1].kind == "welcome_signin"
+
+
+def test_welcome_email_is_sent_once(app_client: TestClient, outbox: list[Email]) -> None:
+    from app.api.auth_routes import welcome_email
+    from app.config import get_settings
+    from app.models import EmailLog
+
+    _, user_id = customer("maya@example.com")
+    with system_session() as db:
+        user = db.get(User, user_id)
+        assert user is not None
+        assert welcome_email(db, user, get_settings()) is not None
+        db.add(EmailLog(to=user.email, kind="welcome_signin", subject="x", status="failed"))
+        db.flush()
+        assert welcome_email(db, user, get_settings()) is not None  # a failed send is retried
+        db.add(EmailLog(to=user.email, kind="welcome", subject="x", status="sent"))  # paid welcome
+        db.flush()
+        assert welcome_email(db, user, get_settings()) is None
+        db.commit()
+
+
+def test_an_administrator_can_sign_in_by_email_first(
+    app_client: TestClient, outbox: list[Email]
+) -> None:
+    post(app_client, "/api/auth/email", json={"email": "owner@caegis.club"})
+    (message,) = outbox
+    assert message.kind == "login_link"
+    assert (
+        post(app_client, "/api/auth/email/verify", json={"token": token_from(message)}).status_code
+        == 200
+    )
     me = app_client.get("/api/auth/me").json()
     assert me["is_admin"] is True and me["workspace"]["id"] == str(DEFAULT_WORKSPACE_ID)
 

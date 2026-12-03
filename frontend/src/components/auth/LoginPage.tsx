@@ -130,7 +130,7 @@ export function LoginPage() {
               )}
               {sentTo ? (
                 <Callout tone="success" className="mt-4" title="Check your email">
-                  If {sentTo} has a {BRAND.name} account, we&apos;ve sent it a sign-in link. It works once and expires in 30 minutes.
+                  We&apos;ve emailed {sentTo}. If it has a {BRAND.name} account, the email has your sign-in link (it works once, for 30 minutes). If not, it explains how to get one.
                 </Callout>
               ) : (
                 <form onSubmit={sendLink} className="space-y-3">

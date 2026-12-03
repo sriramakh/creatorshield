@@ -36,6 +36,7 @@ from app.accounts import (
     normalize_email,
 )
 from app.auth import AuthBusy, client_address, parse_trusted_proxies, session_cookie_name
+from app.billing.razorpay import PLAN_LABELS
 from app.billing.usage import usage_summary
 from app.config import Settings, get_settings
 from app.integrations.common import (
@@ -45,7 +46,7 @@ from app.integrations.common import (
     get_http_client,
     pkce_pair,
 )
-from app.models import User, Workspace
+from app.models import EmailLog, User, Workspace
 from app.notify import Email, send_all
 from app.tenancy import DEFAULT_WORKSPACE_ID, system_session
 
@@ -104,6 +105,68 @@ def _rate_limited(key: str, limit: int, window: int) -> bool:
 
 def _client(request: Request, settings: Settings) -> str:
     return client_address(request, parse_trusted_proxies(settings.trusted_proxies))
+
+
+def _admin_user(db: Any, email: str, name: str = "") -> User:
+    """An account in the pilot workspace for an address in ADMIN_EMAILS (first sign-in)."""
+    ensure_default_workspace(db)
+    user = User(
+        email=email,
+        name=name[:200],
+        workspace_id=DEFAULT_WORKSPACE_ID,
+        role="owner",
+        is_admin=True,
+    )
+    db.add(user)
+    db.flush()
+    return user
+
+
+WELCOME_KINDS = ("welcome", "welcome_signin")
+
+
+def welcome_email(db: Any, user: User, settings: Settings) -> Email | None:
+    """The welcome email for someone's first sign-in; None once they have had one.
+
+    Payers already get a welcome with their sign-in link (kind "welcome"), so this only reaches
+    people whose account was made another way (administrators, accounts added on the admin page) or
+    whose first welcome could not be sent.
+    """
+    from sqlalchemy import select
+
+    already = db.scalar(
+        select(EmailLog.id)
+        .where(
+            EmailLog.to == user.email, EmailLog.kind.in_(WELCOME_KINDS), EmailLog.status == "sent"
+        )
+        .limit(1)
+    )
+    if already is not None:
+        return None
+    ws = db.get(Workspace, user.workspace_id)
+    plan = ""
+    if ws is not None:
+        plan = f"Your plan: {PLAN_LABELS.get(ws.plan, ws.plan)}"
+        plan += f", {ws.review_limit} video reviews a month." if ws.review_limit else "."
+    first = (user.name or "").split(" ")[0]
+    paragraphs = [
+        f"Hi {first}," if first else "Hi,",
+        "Welcome to Caegis. You're signed in and ready to go.",
+        "Upload a video before you post it (or import one from a connected account). Caegis checks "
+        "it against platform and advertising rules and shows each issue at the moment it happens, "
+        "why it matters and how to fix it.",
+        plan,
+        f"Next time, sign in at app.caegis.club with Google or an emailed link using {user.email}.",
+        "Questions? Just reply to this email.",
+    ]
+    return Email(
+        to=user.email,
+        subject="Welcome to Caegis",
+        text="\n\n".join(p for p in paragraphs if p),
+        kind="welcome_signin",
+        action_url=_frontend("/dashboard", settings),
+        action_label="Open Caegis",
+    )
 
 
 # ------------------------------------------------------------------------------- who am I
@@ -229,7 +292,12 @@ def request_email_link(
         raise HTTPException(429, "Too many sign-in emails. Try again in 15 minutes.")
     with system_session() as db:
         user = find_user(db, email)
-        if user is not None and can_sign_in(db, user):
+        if user is None and is_admin_email(email, settings):
+            user = _admin_user(db, email)
+        if user is None:
+            # No account: tell the address how to get one (the page answers the same either way).
+            background.add_task(send_all, [_no_account_email(email, settings)])
+        elif can_sign_in(db, user):
             token = issue_login_token(db, user, timedelta(minutes=settings.login_link_minutes))
             db.commit()
             background.add_task(
@@ -253,12 +321,32 @@ def request_email_link(
     return {"sent": True}
 
 
+def _no_account_email(email: str, settings: Settings) -> Email:
+    return Email(
+        to=email,
+        subject="Your Caegis sign-in request",
+        text=(
+            "Someone (we hope you) asked to sign in to Caegis with this address, but there's no "
+            "Caegis account for it yet.\n\n"
+            "Accounts are created when you subscribe. Choose a plan and pay with this email "
+            "address: your account is ready straight away and we'll email you a sign-in link.\n\n"
+            "Already subscribed with a different email? Ask for the sign-in link with that one.\n\n"
+            "If you didn't ask for this, you can ignore this email. Questions? Just reply."
+        ),
+        kind="no_account",
+        action_url=settings.pricing_url,
+        action_label="See plans",
+    )
+
+
 class EmailLinkVerify(BaseModel):
     token: str = Field(min_length=10, max_length=200)
 
 
 @router.post("/email/verify")
-def verify_email_link(body: EmailLinkVerify, response: Response) -> dict[str, bool]:
+def verify_email_link(
+    body: EmailLinkVerify, response: Response, background: BackgroundTasks
+) -> dict[str, bool]:
     settings = get_settings()
     with system_session() as db:
         user = consume_login_token(db, body.token)
@@ -268,7 +356,10 @@ def verify_email_link(body: EmailLinkVerify, response: Response) -> dict[str, bo
                 400, "This sign-in link has expired or was already used. Request a new one."
             )
         token = create_session(db, user.workspace_id, "email", user.id)
+        welcome = welcome_email(db, user, settings)
         db.commit()
+    if welcome is not None:
+        background.add_task(send_all, [welcome])
     _set_session_cookie(response, token, settings)
     return {"ok": True}
 
@@ -364,8 +455,8 @@ def google_identity(code: str, verifier: str, nonce: str, settings: Settings) ->
     return claims
 
 
-def _google_user(claims: dict[str, Any], settings: Settings) -> tuple[str, str] | str:
-    """Find (or, for administrators, create) the account: (cookie, next) or an error code."""
+def _google_user(claims: dict[str, Any], settings: Settings) -> tuple[str, Email | None] | str:
+    """Find (or, for administrators, create) the account: (cookie, welcome email) or an error."""
     email = normalize_email(str(claims.get("email") or ""))
     sub = str(claims.get("sub") or "")[:64]
     if not email or not sub:
@@ -375,16 +466,7 @@ def _google_user(claims: dict[str, Any], settings: Settings) -> tuple[str, str] 
 
         user = db.scalar(select(User).where(User.google_sub == sub)) or find_user(db, email)
         if user is None and is_admin_email(email, settings):
-            ensure_default_workspace(db)
-            user = User(
-                email=email,
-                name=str(claims.get("name") or "")[:200],
-                workspace_id=DEFAULT_WORKSPACE_ID,
-                role="owner",
-                is_admin=True,
-            )
-            db.add(user)
-            db.flush()
+            user = _admin_user(db, email, str(claims.get("name") or ""))
         if user is None:
             db.commit()
             return "no_account"
@@ -399,13 +481,15 @@ def _google_user(claims: dict[str, Any], settings: Settings) -> tuple[str, str] 
         if not user.name and claims.get("name"):
             user.name = str(claims["name"])[:200]
         token = create_session(db, user.workspace_id, "google", user.id)
+        welcome = welcome_email(db, user, settings)
         db.commit()
-        return token, ""
+        return token, welcome
 
 
 @router.get("/google/callback", include_in_schema=False)
 def google_callback(
     request: Request,
+    background: BackgroundTasks,
     code: str | None = None,
     state: str | None = None,
     error: str | None = None,
@@ -430,7 +514,9 @@ def google_callback(
     result = _google_user(claims, settings)
     if isinstance(result, str):
         return fail(result)
-    token, _ = result
+    token, welcome = result
+    if welcome is not None:
+        background.add_task(send_all, [welcome])
     response = RedirectResponse(_frontend(_safe_next(payload.get("next")), settings), 303)
     response.delete_cookie(LOGIN_BINDING_COOKIE, path="/api/auth/google")
     _set_session_cookie(response, token, settings)

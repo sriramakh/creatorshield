@@ -32,6 +32,12 @@ Data from before workspaces existed belongs to the pilot workspace
 | Username and password | the pilot workspace | `PILOT_USERNAME`, `PILOT_PASSWORD_HASH` (also accepted as HTTP Basic for scripts) |
 
 All three end in a session cookie (`__Host-cs_session`: HttpOnly, Secure, SameSite=Lax, 30 days sliding).
+Asking for an emailed link with an address that has no account sends that address a short "no
+account yet, here's how to subscribe" email instead (the page answers the same either way); an address
+in `ADMIN_EMAILS` gets an admin account. On someone's first sign-in (any method but the pilot password)
+they get a welcome email, unless a welcome was already sent to them (payers get one with their
+sign-in link).
+
 Only a SHA-256 of cookies and sign-in links is stored. Sign-in links are single use, carried in the URL
 fragment and spent only when the person clicks Continue (email scanners that open links cannot use them).
 Google sign-in uses PKCE, a nonce and a browser-binding cookie, and checks the ID token's issuer, audience,
