@@ -101,6 +101,13 @@ def serialize(analysis: Analysis) -> AnalysisOut:
     data.finding_count = sum(1 for f in findings if f.finding_type != "cannot_check")
     data.markets = outcome.markets_of(analysis)
     data.coverage = media_coverage.of(analysis.extraction)
+    transcript = (data.extraction or {}).get("transcript")
+    if isinstance(transcript, dict):  # which speech-to-text engine ran is not shown to customers
+        hidden = ("provider", "model", "language_probability")
+        data.extraction = {
+            **(data.extraction or {}),
+            "transcript": {k: v for k, v in transcript.items() if k not in hidden},
+        }
     if analysis.status == "completed":
         data.readiness = outcome.readiness_of(analysis)
         data.readiness_verdict = data.readiness["verdict"]

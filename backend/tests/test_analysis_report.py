@@ -38,8 +38,6 @@ def _analysis(**overrides: Any) -> AnalysisOut:
         media_deleted=False,
         media_info=None,
         extraction=None,
-        ai_provider=None,
-        ai_model=None,
         ai_status="skipped",
         ai_status_detail=None,
         policy_kb_version="2026.11.26",

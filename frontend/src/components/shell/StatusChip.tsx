@@ -51,20 +51,14 @@ export function StatusChip({ compact = false, className }: { compact?: boolean; 
               {c.mock_mode
                 ? "No AI model is called. AI findings are placeholders and are labelled MOCK. Rule-based checks are real."
                 : !c.ai_credentials_present
-                  ? `No API key is set for ${c.ai_provider}, so reviews include rule-based checks only.`
+                  ? "The AI review is not configured, so reviews include rule-based checks only."
                   : "Reviews combine rule-based checks with an AI policy review."}
             </p>
             <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t border-line pt-3 text-[13px]">
-              <dt className="text-ink-3">AI provider</dt>
-              <dd className="truncate text-right text-ink">
-                {c.ai_provider}
-                {c.ai_model && c.ai_model !== c.ai_provider ? ` · ${c.ai_model}` : ""}
-              </dd>
+              <dt className="text-ink-3">AI review</dt>
+              <dd className="text-right text-ink">{c.mock_mode ? "Mock" : c.ai_credentials_present ? "On" : "Off"}</dd>
               <dt className="text-ink-3">Speech to text</dt>
-              <dd className="truncate text-right text-ink">
-                {c.stt_provider}
-                {c.whisper_model ? ` · ${c.whisper_model}` : ""}
-              </dd>
+              <dd className="text-right text-ink">{c.stt_provider === "none" ? "Off" : "On"}</dd>
               <dt className="text-ink-3">On-screen text</dt>
               <dd className="text-right text-ink">{c.ocr_enabled ? "On" : "Off"}</dd>
               <dt className="text-ink-3">Media kept for</dt>

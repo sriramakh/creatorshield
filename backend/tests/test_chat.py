@@ -88,6 +88,11 @@ def test_chat_gets_the_whole_review_and_the_conversation(
     )
     review = client.get(f"/api/analyses/{aid}").json()
     assert review["status"] == "completed"
+    # Customers never see which AI model or speech engine ran.
+    assert "ai_model" not in review and "ai_provider" not in review
+    assert set(review["extraction"]["transcript"]) == {"language", "segments"}
+    html = client.get(f"/api/analyses/{aid}/report.html").text
+    assert "faster_whisper" not in html and "AI: mock" not in html
 
     state = client.get(f"/api/analyses/{aid}/chat").json()
     assert state["enabled"] is True and state["ready"] is True
@@ -101,6 +106,7 @@ def test_chat_gets_the_whole_review_and_the_conversation(
     assert body["messages"][1]["content"] == "Answer 1" and body["used"] == 1
 
     context, history = fake_chat.calls[0]
+    assert "review_model" not in context and "faster_whisper" not in context
     marker = marker_for(aid)
     assert context.startswith(f"<{marker}>") and context.endswith(f"</{marker}>")
     # What the reviewer saw ...
@@ -463,3 +469,13 @@ def test_cost_table() -> None:
     assert ai_costs.price_of("gpt-6.2-sol-2026-11-01") == ai_costs.PRICES["gpt-6.2-sol"]
     assert ai_costs.cost_usd("some-new-model", usage) is None
     assert ai_costs.openai_usage(None) == {}
+
+
+def test_public_config_names_no_model(client: TestClient) -> None:
+    config = client.get("/api/config").json()
+    assert "ai_model" not in config and "whisper_model" not in config
+    assert "ai_model" not in client.get("/api/health").json()["config"]
+
+
+def test_the_chat_does_not_name_its_model() -> None:
+    assert "can't share details of the technology" in chat.SYSTEM_PROMPT

@@ -84,10 +84,7 @@ export interface TranscriptSegment {
 
 export interface Extraction {
   transcript: {
-    provider: string;
-    model: string | null;
     language: string | null;
-    language_probability: number | null;
     segments: TranscriptSegment[];
   };
   audio: {
@@ -157,8 +154,6 @@ export interface Analysis extends AnalysisSummary {
     original?: { width: number; height: number; video_codec: string; fps: number | null; bit_rate: number | null };
   } | null;
   extraction: Extraction | null;
-  ai_provider: string | null;
-  ai_model: string | null;
   ai_status: "completed" | "mock" | "skipped" | "failed" | null;
   ai_status_detail: string | null;
   policy_kb_version: string | null;
@@ -556,11 +551,9 @@ export interface PublicConfig {
   /** Self-hosted, cookieless usage analytics (Umami); null when off. */
   analytics?: { website_id: string; src: string; domains: string } | null;
   ai_provider: string;
-  ai_model: string;
   ai_credentials_present: boolean;
   mock_mode: boolean;
   stt_provider: string;
-  whisper_model: string | null;
   ocr_enabled: boolean;
   max_upload_mb: number;
   max_duration_seconds: number;

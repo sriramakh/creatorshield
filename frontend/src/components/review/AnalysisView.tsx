@@ -835,8 +835,7 @@ function ReviewDashboard({ analysis, onReload }: { analysis: Analysis; onReload:
                 </ul>
               </Card>
               <p className="text-[12px] text-ink-3">
-                Speech: {ex.transcript.provider}
-                {ex.transcript.model && ` (${ex.transcript.model})`}. Automatic transcription and text recognition can contain errors.
+                Automatic transcription and text recognition can contain errors.
               </p>
             </TabsContent>
           )}
@@ -914,6 +913,13 @@ function CrossCheckCard({
   );
 }
 
+const AI_STATUS_LABEL: Record<string, string> = {
+  completed: "Completed",
+  mock: "Mock (placeholder findings)",
+  skipped: "Not run: rule-based checks only",
+  failed: "Failed: rule-based checks only",
+};
+
 function DetailsPanel({ analysis }: { analysis: Analysis }) {
   const { platformLabel, marketLabel } = useWorkspace();
   const mi = analysis.media_info;
@@ -927,7 +933,7 @@ function DetailsPanel({ analysis }: { analysis: Analysis }) {
     ["Video codec", mi ? `${mi.video_codec}${mi.fps ? ` · ${Math.round(mi.fps)} fps` : ""}` : "—"],
     ["Audio", mi ? (mi.has_audio ? (mi.audio_codec ?? "Yes") : "No audio track") : "—"],
     ["File size", analysis.size_bytes > 0 ? fmtBytes(analysis.size_bytes) : "—"],
-    ["AI", `${analysis.ai_provider ?? "—"} / ${analysis.ai_model ?? "—"} · ${analysis.ai_status ?? "—"}`],
+    ["AI review", AI_STATUS_LABEL[analysis.ai_status ?? ""] ?? "—"],
     ["Policy library", analysis.policy_kb_version ?? "—"],
     ["Created", fmtDate(analysis.created_at)],
     ["Kept until", analysis.media_deleted ? "Media deleted; report kept" : fmtDate(analysis.expires_at)],

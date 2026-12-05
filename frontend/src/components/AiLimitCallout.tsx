@@ -14,7 +14,7 @@ export function AiLimitCallout({ className }: { className?: string }) {
     </Callout>
   ) : (
     <Callout tone="warning" title="AI review is not configured" className={className}>
-      No API key is set for {config.ai_provider}, so new reviews include rule-based checks only.
+      The AI review is not set up on this deployment, so new reviews include rule-based checks only.
     </Callout>
   );
 }

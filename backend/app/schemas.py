@@ -242,8 +242,7 @@ class AnalysisOut(AnalysisSummaryOut):
     media_info: dict[str, Any] | None
     extraction: dict[str, Any] | None
     provenance: dict[str, Any] | None = None
-    ai_provider: str | None
-    ai_model: str | None
+    # The provider and model that ran stay on the row (and in ai_usage); customers never see them.
     ai_status: str | None
     ai_status_detail: str | None
     policy_kb_version: str | None

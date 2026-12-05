@@ -406,7 +406,10 @@ def test_youtube_captions_when_scope_enabled(
     r = import_(api, conn_id, media_id="vidOwn00001")
     a = api.get(f"/api/analyses/{r.json()['id']}").json()
     segs = a["extraction"]["transcript"]["segments"]
-    assert a["extraction"]["transcript"]["provider"] == "youtube_captions"  # human track chosen
+    assert "provider" not in a["extraction"]["transcript"]  # not shown to customers
+    with get_sessionmaker()() as db:  # the human track was chosen
+        row = db.get(Analysis, uuid.UUID(r.json()["id"]))
+        assert row is not None and row.extraction["transcript"]["provider"] == "youtube_captions"
     assert [s["id"] for s in segs] == ["T1", "T2", "T3"] and segs[1]["start"] == 7.2
     assert "cured my back pain" in segs[1]["text"]
     timed = [f for f in a["findings"] if f["start_seconds"] is not None]

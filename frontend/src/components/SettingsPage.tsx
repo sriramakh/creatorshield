@@ -200,8 +200,8 @@ export function SettingsPage() {
                 })}
             </ul>
             <dl className="grid gap-x-6 gap-y-3 text-[13px] sm:grid-cols-2">
-              <Fact label="AI provider">
-                {config ? `${config.ai_provider}${config.ai_model && config.ai_model !== config.ai_provider ? ` · ${config.ai_model}` : ""}${config.mock_mode ? " (mock: placeholder findings)" : ""}` : "—"}
+              <Fact label="AI review">
+                {config ? (config.mock_mode ? "Mock: placeholder findings" : config.ai_credentials_present ? "On" : "Not configured: rule-based checks only") : "—"}
               </Fact>
               <Fact label="Policy library">{kb && typeof kb === "object" ? `Version ${kb.version} · ${kb.rules} rules` : "—"}</Fact>
               <Fact label="Audience markets">{config?.markets.map((m) => `${marketLabel(m.id)} (${m.regulator})`).join(", ") ?? "—"}</Fact>

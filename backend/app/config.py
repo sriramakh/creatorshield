@@ -337,11 +337,9 @@ class Settings(BaseSettings):
         """Non-secret configuration safe to expose to the frontend."""
         return {
             "ai_provider": self.ai_provider,
-            "ai_model": self.active_model_name(),
             "ai_credentials_present": self.ai_credentials_present(),
             "mock_mode": self.ai_provider == "mock",
             "stt_provider": self.stt_provider,
-            "whisper_model": self.whisper_model if self.stt_provider == "faster_whisper" else None,
             "ocr_enabled": self.ocr_enabled,
             "max_upload_mb": self.max_upload_mb,
             "max_duration_seconds": self.max_duration_seconds,

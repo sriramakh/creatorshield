@@ -269,8 +269,6 @@ def test_report_splits_community_guidelines_from_disclosure() -> None:
             media_deleted=False,
             media_info=None,
             extraction=None,
-            ai_provider=None,
-            ai_model=None,
             ai_status="skipped",
             ai_status_detail=None,
             policy_kb_version="2026.11.26",
