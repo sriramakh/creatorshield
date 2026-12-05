@@ -156,8 +156,21 @@ class Settings(BaseSettings):
     anthropic_model: str = "claude-opus-5-5"
     anthropic_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
     openai_api_key: SecretStr | None = None
-    openai_model: str = "gpt-5"
+    openai_model: str = "gpt-6.2-sol"
+    # Used once, for that review, if OpenAI rejects a request to openai_model (unknown model or
+    # an unsupported parameter), so a model change cannot stop reviews. Empty: no fallback.
+    openai_fallback_model: str = "gpt-5"
     ai_max_output_tokens: int = 16000
+
+    # Chat about a review ("Ask Caegis"). Answers come from chat_model with the review's transcript,
+    # on-screen text, caption, brief, findings and cited rules as context. Off when the AI provider
+    # is not OpenAI with a key (mock mode gives placeholder answers).
+    chat_model: str = "gpt-6-luna"
+    chat_monthly_questions: int = 300  # per paid account, per billing cycle
+    chat_trial_questions: int = 10  # for the whole free trial
+    chat_max_question_chars: int = 2000
+    chat_max_output_tokens: int = 4000
+    chat_timeout_seconds: float = 90.0
     ai_timeout_seconds: float = 300.0
 
     policy_kb_path: Path = Field(

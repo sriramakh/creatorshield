@@ -1,16 +1,19 @@
 """OpenAI provider (vision + structured outputs).
 
 Implemented against the OpenAI Python SDK's ``chat.completions.parse`` helper.
-Not exercised against the live API in this MVP (no key configured) - see
-TEST_RESULTS.md.
+
+If OpenAI rejects the configured model (unknown to the key, or a parameter it does not accept),
+the review is retried once on ``fallback_model``; the review records which model answered.
 """
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from pydantic import ValidationError
 
+from app.ai_costs import openai_usage
 from app.analysis.prompt import ImagePart, PromptPayload
 from app.analysis.providers.base import MissingCredentialsError, ProviderError, ProviderResult
 from app.schemas import AIAnalysisOutput
@@ -27,12 +30,20 @@ OUTPUT_TOKEN_FLOOR = 32000
 MIN_TIMEOUT_SECONDS = 600.0
 MAX_RETRIES = 2
 
+log = logging.getLogger(__name__)
+
 
 class OpenAIProvider:
     name = "openai"
 
     def __init__(
-        self, api_key: str | None, model: str, *, max_tokens: int = 16000, timeout: float = 300.0
+        self,
+        api_key: str | None,
+        model: str,
+        *,
+        max_tokens: int = 16000,
+        timeout: float = 300.0,
+        fallback_model: str | None = None,
     ) -> None:
         if not api_key:
             raise MissingCredentialsError(
@@ -42,6 +53,7 @@ class OpenAIProvider:
 
         self._openai = openai
         self.model = model
+        self.fallback_model = fallback_model if fallback_model and fallback_model != model else None
         self.max_tokens = max(max_tokens, OUTPUT_TOKEN_FLOOR)
         self.client = openai.OpenAI(
             api_key=api_key, timeout=max(timeout, MIN_TIMEOUT_SECONDS), max_retries=MAX_RETRIES
@@ -67,18 +79,36 @@ class OpenAIProvider:
                 content.append({"type": "text", "text": part.text})
         return content
 
+    def _parse(self, model: str, payload: PromptPayload) -> Any:
+        return self.client.chat.completions.parse(
+            model=model,
+            max_completion_tokens=self.max_tokens,
+            messages=[
+                {"role": "system", "content": payload.system},
+                {"role": "user", "content": self._content(payload)},
+            ],
+            response_format=AIAnalysisOutput,
+        )
+
+    def _parse_with_fallback(self, payload: PromptPayload) -> Any:
+        openai = self._openai
+        try:
+            return self._parse(self.model, payload)
+        except (openai.NotFoundError, openai.BadRequestError) as exc:
+            if self.fallback_model is None:
+                raise
+            log.warning(
+                "OpenAI rejected model %s (%s); retrying this review on %s",
+                self.model,
+                type(exc).__name__,
+                self.fallback_model,
+            )
+            return self._parse(self.fallback_model, payload)
+
     def analyze(self, payload: PromptPayload) -> ProviderResult:
         openai = self._openai
         try:
-            completion = self.client.chat.completions.parse(
-                model=self.model,
-                max_completion_tokens=self.max_tokens,
-                messages=[
-                    {"role": "system", "content": payload.system},
-                    {"role": "user", "content": self._content(payload)},
-                ],
-                response_format=AIAnalysisOutput,
-            )
+            completion = self._parse_with_fallback(payload)
         except openai.AuthenticationError as exc:
             raise ProviderError("OpenAI rejected the API key.") from exc
         except openai.NotFoundError as exc:
@@ -109,13 +139,9 @@ class OpenAIProvider:
             raise ProviderError("The model declined to analyse this content.")
         if message.parsed is None:
             raise ProviderError("The model returned no structured output.")
-        usage = completion.usage
         return ProviderResult(
             output=message.parsed,
             provider=self.name,
             model=completion.model,
-            usage={
-                "input_tokens": usage.prompt_tokens if usage else None,
-                "output_tokens": usage.completion_tokens if usage else None,
-            },
+            usage=openai_usage(completion.usage),
         )

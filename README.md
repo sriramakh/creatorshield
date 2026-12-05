@@ -53,7 +53,8 @@ Edit `backend/.env` (git-ignored, mode 600) and restart (`scripts/stop.sh && scr
 | Setting | Values |
 |---|---|
 | `AI_PROVIDER` | `openai` (currently configured), `anthropic`, or `mock` |
-| `OPENAI_API_KEY` / `OPENAI_MODEL` | key; model (default `gpt-5`) |
+| `OPENAI_API_KEY` / `OPENAI_MODEL` | key; review model (default `gpt-6.2-sol`); `OPENAI_FALLBACK_MODEL` (default `gpt-5`) is used for a review if OpenAI rejects the main model |
+| `CHAT_MODEL` | model for Ask Caegis, the chat about a review (default `gpt-6-luna`; needs `AI_PROVIDER=openai`). `CHAT_MONTHLY_QUESTIONS` / `CHAT_TRIAL_QUESTIONS` cap questions per account. See [docs/CHAT.md](docs/CHAT.md) |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | key; model (default `claude-opus-5-5`), `ANTHROPIC_EFFORT` |
 
 Without a key, analyses still complete with **rule-based checks only** and the UI

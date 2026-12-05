@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.auth_routes import router as auth_router
 from app.api.billing import router as billing_router
+from app.api.chat_routes import router as chat_router
 from app.api.connections import router as connections_router
 from app.api.creator import router as creator_router
 from app.api.provenance import router as provenance_router
@@ -199,6 +200,7 @@ def create_app() -> FastAPI:
 
     app.include_router(auth_router)
     app.include_router(billing_router)
+    app.include_router(chat_router)
     app.include_router(connections_router)
     app.include_router(creator_router)
     app.include_router(provenance_router)

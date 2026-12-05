@@ -493,3 +493,45 @@ class EmailLog(Base):
     subject: Mapped[str] = mapped_column(String(300))
     status: Mapped[str] = mapped_column(String(16))  # sent | failed | skipped
     detail: Mapped[str] = mapped_column(Text, default="")
+
+
+# ------------------------------------------------------------------------------ chat & AI costs
+
+
+class ChatMessage(TenantMixin, Base):
+    """One question or answer in the chat about a review. Deleted with the review."""
+
+    __tablename__ = "chat_messages"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    analysis_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("analyses.id", ondelete="CASCADE"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+    role: Mapped[str] = mapped_column(String(16))  # user | assistant
+    content: Mapped[str] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class AiUsage(TenantMixin, Base):
+    """Tokens and estimated cost of one AI call (a review or a chat answer), without content.
+
+    Kept for USAGE_STATS_RETENTION_DAYS after the review is deleted, so real costs can be measured.
+    """
+
+    __tablename__ = "ai_usage"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+    analysis_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    kind: Mapped[str] = mapped_column(String(16))  # review | chat
+    model: Mapped[str] = mapped_column(String(64))
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cached_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    reasoning_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[float | None] = mapped_column(Float, nullable=True)

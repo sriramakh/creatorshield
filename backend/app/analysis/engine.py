@@ -11,6 +11,7 @@ from typing import Any
 import httpx
 from sqlalchemy.orm import Session
 
+from app import ai_costs
 from app import markets as market_registry
 from app.analysis import outcome, tiktok
 from app.analysis.brief import BriefSpec, run_brief_checks
@@ -151,6 +152,7 @@ def get_provider(settings: Settings) -> AnalysisProvider:
             settings.openai_model,
             max_tokens=settings.ai_max_output_tokens,
             timeout=settings.ai_timeout_seconds,
+            fallback_model=settings.openai_fallback_model or None,
         )
     from app.analysis.providers.mock import MockProvider
 
@@ -384,6 +386,10 @@ def _run(
         analysis.ai_model = result.model
         analysis.usage = result.usage
         analysis.ai_output = result.output.model_dump(mode="json")
+        if not result.is_mock:
+            ai_costs.record(
+                db, kind="review", model=result.model, usage=result.usage, analysis_id=analysis.id
+            )
     except MissingCredentialsError as exc:
         analysis.ai_status, analysis.ai_status_detail = "skipped", exc.user_message
         analysis.ai_provider = settings.ai_provider

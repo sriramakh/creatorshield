@@ -13,6 +13,7 @@ import {
   FileText,
   Package,
   RefreshCw,
+  Sparkles,
   Trash,
   UserCheck,
 } from "lucide-react";
@@ -85,6 +86,7 @@ import {
   RISK,
   type StepState,
 } from "../ui";
+import { ChatPanel } from "./ChatPanel";
 import { FindingCard } from "./FindingCard";
 import { ProvenanceSection } from "./ProvenanceSection";
 import { VideoPanel, type VideoHandle } from "./VideoPanel";
@@ -559,6 +561,11 @@ function ReviewDashboard({ analysis, onReload }: { analysis: Analysis; onReload:
       (typeFilter === "all" || f.finding_type === typeFilter),
   );
 
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const openChat = () => {
+    setTab("chat");
+    requestAnimationFrame(() => tabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
   const seek = (t: number) => videoRef.current?.seek(t);
   /** Show these findings: Findings tab, filters cleared, highlighted, first one scrolled into view. */
   const focusFindings = (ids: string[]) => {
@@ -659,13 +666,20 @@ function ReviewDashboard({ analysis, onReload }: { analysis: Analysis; onReload:
           <Card className="p-3">
             <VideoPanel ref={videoRef} analysis={analysis} findings={analysis.findings} onMarkerClick={focusFinding} />
           </Card>
+          <Card className="mt-3 flex items-center justify-between gap-3 p-3">
+            <p className="text-sm text-ink-2">Questions about this review?</p>
+            <Button size="sm" variant="primary" leadingIcon={<Sparkles />} onClick={openChat}>
+              Ask Caegis
+            </Button>
+          </Card>
         </aside>
 
-        <Tabs value={tab} onValueChange={setTab} className="min-w-0">
+        <Tabs value={tab} onValueChange={setTab} className="min-w-0 scroll-mt-[72px]" ref={tabsRef}>
           <TabsList aria-label="Review sections">
             <TabsTrigger value="findings" count={counted}>
               Findings
             </TabsTrigger>
+            <TabsTrigger value="chat">Ask Caegis</TabsTrigger>
             {hasCaptionTab && <TabsTrigger value="caption">Caption</TabsTrigger>}
             {ex && <TabsTrigger value="text">Transcript and on-screen text</TabsTrigger>}
             {analysis.provenance && <TabsTrigger value="rights">Rights and provenance</TabsTrigger>}
@@ -832,6 +846,10 @@ function ReviewDashboard({ analysis, onReload }: { analysis: Analysis; onReload:
               <ProvenanceSection key={analysis.id} analysis={analysis} provenance={analysis.provenance} onSeek={seek} onReload={onReload} />
             </TabsContent>
           )}
+
+          <TabsContent value="chat">
+            <ChatPanel analysisId={analysis.id} />
+          </TabsContent>
 
           <TabsContent value="details" className="space-y-5">
             <DetailsPanel analysis={analysis} />

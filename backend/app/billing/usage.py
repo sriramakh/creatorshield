@@ -64,13 +64,17 @@ def usage_window(ws: Workspace, at: datetime | None = None) -> tuple[datetime, d
     return cycle_window(ws.cycle_anchor, at)
 
 
-def used_in_cycle(db: Session, ws: Workspace, start: datetime, end: datetime) -> int:
+def used_in_cycle(
+    db: Session, ws: Workspace, start: datetime, end: datetime, kind: str = "review"
+) -> int:
+    """Counted events of one kind (reviews, or chat questions) in the window."""
     return int(
         db.scalar(
             select(func.count())
             .select_from(UsageEvent)
             .where(
                 UsageEvent.workspace_id == ws.id,
+                UsageEvent.kind == kind,
                 UsageEvent.created_at >= start,
                 UsageEvent.created_at < end,
             )

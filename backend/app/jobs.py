@@ -20,7 +20,14 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
 from app.db import get_engine
-from app.models import Analysis, AnalysisStat, MediaFingerprint, PaidLookup, RightsRecord
+from app.models import (
+    AiUsage,
+    Analysis,
+    AnalysisStat,
+    MediaFingerprint,
+    PaidLookup,
+    RightsRecord,
+)
 from app.storage import analysis_prefix, get_storage
 from app.tenancy import system_session
 
@@ -152,6 +159,7 @@ def purge_expired(db: Session, now: datetime | None = None) -> int:
     db.execute(delete(PaidLookup).where(PaidLookup.created_at < keep_after))
     stats_cutoff = now - timedelta(days=max(settings.usage_stats_retention_days, 0))
     db.execute(delete(AnalysisStat).where(AnalysisStat.created_at < stats_cutoff))
+    db.execute(delete(AiUsage).where(AiUsage.created_at < stats_cutoff))
     db.commit()
     return len(expired)
 

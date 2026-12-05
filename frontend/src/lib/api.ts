@@ -797,6 +797,33 @@ const json = (body: unknown, method = "POST"): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+// ---------------------------------------------------------------------------- chat
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  created_at: string;
+}
+
+export interface ChatQuota {
+  used: number;
+  /** null: no limit on this plan. */
+  limit: number | null;
+  /** A free trial: the allowance covers the whole trial. */
+  trial: boolean;
+  /** When a paid plan's allowance resets; null on a trial. */
+  resets_on: string | null;
+}
+
+export interface ChatState extends ChatQuota {
+  /** False when this deployment has no chat model configured. */
+  enabled: boolean;
+  /** False until the review has finished. */
+  ready: boolean;
+  messages: ChatMessage[];
+}
+
 // ---------------------------------------------------------------------------- accounts
 
 export interface AuthOptions {
@@ -913,6 +940,9 @@ export const api = {
   get: (id: string, signal?: AbortSignal) => request<Analysis>(`/api/analyses/${enc(id)}`, { signal }),
   rerun: (id: string) => request<{ id: string }>(`/api/analyses/${enc(id)}/rerun`, { method: "POST" }),
   remove: (id: string) => request<void>(`/api/analyses/${enc(id)}`, { method: "DELETE" }),
+  chat: (id: string, signal?: AbortSignal) => request<ChatState>(`/api/analyses/${enc(id)}/chat`, { signal }),
+  ask: (id: string, question: string) =>
+    request<ChatQuota & { messages: ChatMessage[] }>(`/api/analyses/${enc(id)}/chat`, json({ question })),
   videoUrl: (id: string) => `${API_URL}/api/analyses/${id}/video`,
   frameUrl: (id: string, frameId: string) => `${API_URL}/api/analyses/${enc(id)}/frames/${enc(frameId)}.jpg`,
   reportHtmlUrl: (id: string, download = false) =>

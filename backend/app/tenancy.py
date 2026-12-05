@@ -44,6 +44,8 @@ TENANT_TABLES = (
     "workspace_settings",
     "analysis_stats",
     "usage_events",
+    "chat_messages",
+    "ai_usage",
 )
 # Server-side default for workspace_id: the transaction's workspace (NULL, so the insert fails, if
 # unset).
