@@ -74,6 +74,18 @@ class Settings(BaseSettings):
     razorpay_one_time: dict[str, dict[str, str | int]] = {
         "599900": {"plan": "creator_month_pass", "review_limit": 100, "days": 30},
     }
+    # Paddle (US and UK card payments, merchant of record; app/billing/paddle.py). Razorpay above
+    # is untouched and still serves India. Nothing is active until PADDLE_WEBHOOK_SECRET is set.
+    paddle_webhook_secret: SecretStr | None = None
+    paddle_api_key: SecretStr | None = None
+    paddle_environment: Literal["production", "sandbox"] = "production"
+    paddle_signature_tolerance_seconds: int = 300
+    paddle_plans: dict[str, dict[str, str | int]] = {
+        # Live Individual Creator prices (caegis.club/us/pricing and /uk/pricing).
+        "pri_01m94qhw5960tsjgt7g5f84scw": {"plan": "creator_monthly", "review_limit": 100},  # USD $69/mo
+        "pri_01m94qjd3qx6h3prajmarmc0ns": {"plan": "creator_monthly", "review_limit": 100},  # GBP £55/mo
+    }
+    pricing_url_paddle: str = "https://caegis.club/us/pricing"
     # Access continues this long past a subscription's paid period while Razorpay retries a payment.
     billing_grace_days: int = 3
     # Free reviews for someone who signs up (Google or emailed link) without paying; 0 = no sign-up,

@@ -336,13 +336,18 @@ def _activate(
     until: datetime,
     event: str,
     settings: Settings,
+    amount_text: str | None = None,
 ) -> tuple[str, list[Email]]:
-    """Create or extend the payer's workspace and queue the right emails."""
+    """Create or extend the payer's workspace and queue the right emails.
+
+    ``amount_text`` is for other billing providers (paddle.py): Razorpay leaves it unset and the
+    amount is printed in rupees from ``rec.amount_paise``.
+    """
     at = datetime.now(UTC)
     email = rec.email
     user = find_user(db, email)
     plan_label = PLAN_LABELS.get(str(conf["plan"]), str(conf["plan"]))
-    amount = _rupees(rec.amount_paise) if rec.amount_paise else "—"
+    amount = amount_text or (_rupees(rec.amount_paise) if rec.amount_paise else "—")
     if user is not None and user.workspace_id == DEFAULT_WORKSPACE_ID:
         return "payer belongs to the pilot workspace; not applied", owner_emails(
             f"Payment from a pilot-workspace email: {email}",

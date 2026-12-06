@@ -1,4 +1,4 @@
-"""Billing endpoints: the Razorpay webhook (public, signature-verified) and the admin page."""
+"""Billing endpoints: Razorpay and Paddle webhooks (public, signature-verified) and the admin page."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from app.accounts import (
     login_link,
     normalize_email,
 )
+from app.billing import paddle
 from app.billing.razorpay import PLAN_LABELS, process_delivery, verify_signature
 from app.billing.usage import usage_summary
 from app.config import get_settings
@@ -61,6 +62,39 @@ async def razorpay_webhook(request: Request, background: BackgroundTasks) -> dic
     event_id = request.headers.get("x-razorpay-event-id") or hashlib.sha256(body).hexdigest()
     outcome, emails = await anyio.to_thread.run_sync(process_delivery, event_id, payload)
     log.info("Razorpay %s %s: %s", payload.get("event"), event_id, outcome)
+    if emails:
+        background.add_task(send_all, emails)
+    return {"status": "ok"}
+
+
+@router.post("/billing/paddle/webhook", include_in_schema=False)
+async def paddle_webhook(request: Request, background: BackgroundTasks) -> dict[str, str]:
+    settings = get_settings()
+    secret = (
+        settings.paddle_webhook_secret.get_secret_value() if settings.paddle_webhook_secret else ""
+    )
+    if not secret:
+        raise HTTPException(503, "Webhook is not configured.")
+    body = await request.body()
+    if len(body) > MAX_WEBHOOK_BYTES:
+        raise HTTPException(413, "Payload too large.")
+    if not paddle.verify_signature(
+        body,
+        request.headers.get("paddle-signature", ""),
+        secret,
+        tolerance_seconds=settings.paddle_signature_tolerance_seconds,
+    ):
+        log.warning("Paddle webhook with an invalid signature")
+        raise HTTPException(400, "Invalid signature.")
+    try:
+        payload = json.loads(body)
+        if not isinstance(payload, dict):
+            raise ValueError("not an object")
+    except ValueError:
+        raise HTTPException(400, "Invalid JSON.") from None
+    event_id = str(payload.get("event_id") or "") or hashlib.sha256(body).hexdigest()
+    outcome, emails = await anyio.to_thread.run_sync(paddle.process_delivery, event_id, payload)
+    log.info("Paddle %s %s: %s", payload.get("event_type"), event_id, outcome)
     if emails:
         background.add_task(send_all, emails)
     return {"status": "ok"}
