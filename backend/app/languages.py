@@ -2,11 +2,14 @@
 
 One place for the codes, the names shown to people and the AI, and the Tesseract packs used for
 on-screen text. Whisper accepts the same ISO 639-1 codes. Indic languages also load English for
-OCR because captions and stickers commonly mix scripts.
+OCR because captions and stickers commonly mix scripts; Spanish is Latin script, so its own pack
+reads English words as well.
 
 Rule-based keyword checks (claims, community-guideline wording) are written for English and Hindi;
 for the other languages the native word for "advertisement" is recognised as a disclosure label and
 everything else relies on the AI review, which reads the transcript in the original script.
+Spanish also has its disclosure labels ("publicidad", "patrocinado", "colaboración pagada"), their
+denials and common promotion wording ("usa mi código") in the rule-based checks.
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ LANGUAGES: dict[str, LanguageInfo] = {
     "te": LanguageInfo("Telugu", "తెలుగు", "tel+eng"),
     "ml": LanguageInfo("Malayalam", "മലയാളം", "mal+eng"),
     "kn": LanguageInfo("Kannada", "ಕನ್ನಡ", "kan+eng"),
+    "es": LanguageInfo("Spanish", "Español", "spa"),
 }
 
 LANGUAGE_NAMES = {code: info.name for code, info in LANGUAGES.items()}

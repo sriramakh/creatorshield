@@ -5,7 +5,7 @@ export type Platform = string;
 /** An audience-market ID from /api/config `markets`, e.g. "IN". */
 export type MarketId = string;
 export type ReadinessVerdict = "ready" | "review" | "fix_first";
-export type Language = "en" | "hi" | "ta" | "te" | "ml" | "kn";
+export type Language = "en" | "hi" | "ta" | "te" | "ml" | "kn" | "es";
 export type Severity = "critical" | "high" | "medium" | "low" | "info";
 export type FindingType =
   | "observed_evidence"

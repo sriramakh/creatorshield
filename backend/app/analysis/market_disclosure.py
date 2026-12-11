@@ -36,7 +36,14 @@ _WEAK = re.compile(
     r"(?P<thanks>#thanks(?!\w)|thanks\s+to\s+@?\w+)|"
     r"(?P<collaboration>collab(?=\s*[:|–—-]))|"
     r"(?P<association>in\s+association\s+with|supported\s+by|funded\s+by|"
-    r"made\s+possible\s+by)\b"
+    r"made\s+possible\s+by)\b|"
+    # Spanish. "#publi" is the common short form; like "#sp" or "#spon", no supported
+    # regulator lists an abbreviation as clear. "Regalado por <marca>" names the giver.
+    r"#(?P<publi>publi)(?!\w)|"
+    r"#(?P<gifted_es>regalo|regalado|regalada)(?!\w)|"
+    r"(?P<gifted_es2>regalad[oa]\s+por)\b|"
+    r"#(?P<ambassador_es>embajador|embajadora)(?!\w)|"
+    r"(?P<thanks_es>gracias\s+a\s+@\w+)"
     r")",
     re.IGNORECASE,
 )
@@ -58,6 +65,15 @@ KIND_LABEL: dict[str, str] = {
     "aff": "#aff",
     "thanks": "Thanks to a brand",
     "association": "In association with / supported by",
+    "publi": "#publi (abbreviation)",
+}
+# Regex groups that report as another kind (named groups must be unique).
+_SAME_KIND = {
+    "gifted2": "gifted_by",
+    "gifted_es": "gifted",
+    "gifted_es2": "gifted_by",
+    "ambassador_es": "ambassador",
+    "thanks_es": "thanks",
 }
 
 # Label kinds each regulator's guidance describes as clear.
@@ -118,12 +134,19 @@ def _kind(raw: str) -> str:
     text = " ".join(raw.casefold().lstrip("#").split())
     if text.startswith(("paid partnership", "paidpartnership")):
         return "paid_partnership"
-    if text.startswith(("ad", "विज्ञापन", "விளம்பரம்", "ప్రకటన", "പരസ്യം", "ಜಾಹೀರಾತು")):
+    if text.startswith(
+        ("colaboración pagada", "colaboracion pagada", "colaboraciónpagada", "colaboracionpagada")
+    ):
+        return "paid_partnership"
+    # Spanish "publicidad" is the plain word for advertising, the same label as "Ad".
+    if text.startswith(("ad", "विज्ञापन", "விளம்பரம்", "ప్రకటన", "പരസ്യം", "ಜಾಹೀರಾತು", "publicidad")):
         return "ad"
-    if text.startswith(("sponsored", "प्रायोजित")):
+    if text.startswith(("sponsored", "प्रायोजित", "patrocinad")):
         return "sponsored"
-    if text.startswith("collab"):
+    if text.startswith(("collab", "colaboraci")):
         return "collaboration"
+    if text.startswith("afiliad"):
+        return "affiliate"
     if text.startswith("partner"):
         return "brand_partnership" if " with " in text else "partnership"
     if text.startswith("employee"):
@@ -148,7 +171,7 @@ def find_labels(caption: str) -> list[FoundLabel]:
             continue
         kind = next(k for k, v in match.groupdict().items() if v)
         # "Gifted by Brand" names who gave it; a bare "gifted" does not.
-        kind = "gifted_by" if kind == "gifted2" else kind
+        kind = _SAME_KIND.get(kind, kind)
         found.append(
             FoundLabel(match.group(0), kind, match.start(), is_opening(text, match.start()), False)
         )

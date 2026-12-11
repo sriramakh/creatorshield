@@ -8,6 +8,7 @@ export const LANGUAGE_OPTIONS: { value: Language; label: string; native: string 
   { value: "te", label: "Telugu", native: "తెలుగు" },
   { value: "ml", label: "Malayalam", native: "മലയാളം" },
   { value: "kn", label: "Kannada", native: "ಕನ್ನಡ" },
+  { value: "es", label: "Spanish", native: "Español" },
 ];
 
 /** Hand-off from the caption check page ("Start a full review with this caption"). */

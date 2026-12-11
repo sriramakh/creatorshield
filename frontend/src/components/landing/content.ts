@@ -238,6 +238,6 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Which languages does it work in?",
-    a: "English, Hindi, Tamil, Telugu, Malayalam and Kannada: speech, captions and on-screen text, with evidence quoted in the original script. The rule-based keyword checks are written for English and Hindi; in the other languages the AI review covers claims and wording, and the word for “advertisement” is recognised as a disclosure label.",
+    a: "English, Spanish, Hindi, Tamil, Telugu, Malayalam and Kannada: speech, captions and on-screen text, with evidence quoted in the original language. The rule-based keyword checks are written for English and Hindi, and Spanish disclosure labels and promotion wording are checked too; in the other languages the AI review covers claims and wording, and the word for “advertisement” is recognised as a disclosure label.",
   },
 ];

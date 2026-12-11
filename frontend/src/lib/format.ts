@@ -7,6 +7,7 @@ export const LANGUAGE_LABEL: Record<string, string> = {
   te: "Telugu",
   ml: "Malayalam",
   kn: "Kannada",
+  es: "Spanish",
 };
 
 export const SEVERITY_ORDER: Severity[] = ["critical", "high", "medium", "low", "info"];

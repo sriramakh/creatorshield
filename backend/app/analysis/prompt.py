@@ -114,8 +114,8 @@ demonetized, struck or banned.
 - Review each declared sponsor separately. A denial such as "not sponsored" is not a disclosure.
 - Disclosure words alone do not establish adequate prominence, duration or platform settings.
 - suggested_action must be specific and practical (what to cut, reword, disclose, or verify).
-- Write summary, explanations and actions in clear English even when the content is Hindi; \
-quote Hindi evidence in its original script.
+- Write summary, explanations and actions in clear English even when the content is in Hindi, \
+Spanish or another language; quote evidence in its original language and script.
 """
 
 

@@ -101,7 +101,7 @@ function Hero() {
               "Disclosure checked for India, the US and the UK",
               "Brand briefs checked on every review",
               "Cites only verified official pages",
-              "English and five Indian languages, up to 30 minutes",
+              "English, Spanish and five Indian languages, up to 30 minutes",
               "Auto-deletes videos after 72 hours by default",
             ].map((t) => (
               <li key={t} className="flex items-center gap-2">

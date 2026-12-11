@@ -18,7 +18,16 @@ _WORDS = (
     r"advertisement(?:\s+feature)?|advertising|advert|ad|collaboration|partnership|employee|"
     r"free\s+gift|affiliate|विज्ञापन|प्रायोजित|"
     # "Advertisement" in Tamil, Telugu, Malayalam and Kannada.
-    r"விளம்பரம்|ప్రకటన|പരസ്യം|ಜಾಹೀರಾತು"
+    r"விளம்பரம்|ప్రకటన|പരസ്യം|ಜಾಹೀರಾತು|"
+    # Spanish: advertising, sponsored, (paid) collaboration, affiliate. "Anuncio" is left out on
+    # purpose: it also means "announcement" ("Anuncio importante"), so it cannot prove a disclosure.
+    r"publicidad|patrocinad[oa]|colaboraci[oó]n(?:\s+pagada)?|afiliad[oa]"
+)
+# Spanish "collaboration with ...": a label for a brand, ordinary prose for people.
+_NOT_PERSONAL_ES = (
+    r"(?!(?:mi|mis|tu|tus|su|sus|nuestro|nuestra|nuestros|nuestras|el|la|los|las|un|una|"
+    r"este|esta|estos|estas|amig[oa]s?|familia|mam[aá]|madre|pap[aá]|padre|padres|"
+    r"herman[oa]s?|hij[oa]s?|novi[oa]|espos[oa]|equipo|clase|vecin[oa]s?)\b)"
 )
 # Pictographs, dingbats and the emoji variation selector.
 _EMOJI = "[\U0001f000-\U0001faff☀-➿⬀-⯿️]"
@@ -33,25 +42,32 @@ LABEL = re.compile(
     r"(?<!\w)(?:#(?:ad|advertisement|advertisementfeature|advertising|advert|sponsored|"
     r"collab|collaboration|partner|"
     r"partnership|employee|affiliate|paidpartnership|विज्ञापन|प्रायोजित|"
-    r"விளம்பரம்|ప్రకటన|പരസ്യം|ಜಾಹೀರಾತು)(?!\w)|"
+    r"விளம்பரம்|ప్రకటన|പരസ്യം|ಜಾಹೀರಾತು|"
+    r"publicidad|patrocinad[oa]|colaboraci[oó]n|colaboraci[oó]npagada|afiliad[oa])(?!\w)|"
     r"paid\s+partnership(?!\w)|sponsored(?!\w)|"
+    r"colaboraci[oó]n\s+pagada(?!\w)|patrocinad[oa](?!\w)|"
     # "Ad: ..." or "Ad - ...", but not a hyphenated word such as "ad-free".
     rf"(?:{_WORDS})(?!\w)(?=\s*[:|–—]|\s+-)|"
     # A sentence that opens with the bare word and an emoji: "Ad 📢 Brand".
     rf"^\s*(?:{_EMOJI}\s*)*(?:{_WORDS})(?!\w)(?=\s*{_EMOJI})|"
     rf"^\s*(?:{_EMOJI}\s*)*(?:{_WORDS})\s*(?:{_EMOJI}\s*)*$|"
-    rf"(?:collaboration|partnership)\s+with\s+{_NOT_PERSONAL}\S+)",
+    rf"(?:collaboration|partnership)\s+with\s+{_NOT_PERSONAL}\S+|"
+    rf"colaboraci[oó]n\s+con\s+{_NOT_PERSONAL_ES}\S+)",
     re.I,
 )
 
 _NEG_WORDS = (
     r"not|no|never|isn't|wasn't|aren't|weren't|ain't|isnt|wasnt|arent|werent|"
-    r"without|maybe|perhaps|if|whether"
+    r"without|maybe|perhaps|if|whether|"
+    # Spanish puts "no" before the noun, like English: "no es publicidad", "sin patrocinio".
+    r"sin|ni|nada|nunca|jam[aá]s|tampoco|quiz[aá]s?|tal\s+vez|a\s+lo\s+mejor"
 )
-# Words that may sit between a denial and the label: "not even sponsored".
+# Words that may sit between a denial and the label: "not even sponsored", "no es una colaboración".
 _FILLER = (
     r"(?:even|really|actually|ever|been|being|currently|officially|technically|"
-    r"exactly|yet|at\s+all|in\s+any\s+way|an?|paid)"
+    r"exactly|yet|at\s+all|in\s+any\s+way|an?|paid|"
+    r"es|era|fue|son|est[aá]|esto|eso|ha\s+sido|un|una|ning[uú]n|ninguna|realmente|"
+    r"de|del|siquiera|ni\s+siquiera)"
 )
 # Only denial/uncertainty attached to the label; product copy elsewhere is irrelevant.
 NEGATION = re.compile(
@@ -64,7 +80,8 @@ NEGATION = re.compile(
 )
 # The rest of the sentence is only a retraction: "Sponsored - not really".
 _POST_NEGATION = re.compile(
-    r"\s*[-–—,(:]*\s*(?:not(?:\s+really|\s+at\s+all)?|nope|nah|jk|just\s+kidding|lol\s+no)"
+    r"\s*[-–—,(:]*\s*(?:not(?:\s+really|\s+at\s+all)?|nope|nah|jk|just\s+kidding|lol\s+no|"
+    r"no(?:\s+realmente)?|para\s+nada|es\s+broma|mentira)"
     r"\s*[)!.]*\s*$",
     re.I,
 )
@@ -74,13 +91,17 @@ _POST_NEGATION = re.compile(
 _INDIC_DENIAL = re.compile(r"\s*(?:नहीं|नही|இல்லை|కాదు|లేదు|അല്ല|ഇല്ല|ಅಲ್ಲ|ಇಲ್ಲ)(?![\wऀ-෿])")
 _QUESTION_START = re.compile(
     r"^\s*(?:(?:so|wait|but|and|ok|okay)\s*,?\s+)?(?:is|was|are|were|am|do|does|did|who|what|"
-    r"why|how|can|could|would|should|will|isn't|wasn't|whether)\b",
+    r"why|how|can|could|would|should|will|isn't|wasn't|whether)\b"
+    # Spanish opens every question with "¿": "¿Esto es publicidad o no?"
+    r"|^\s*¿",
     re.I,
 )
 _TRAILING_NOISE = re.compile(rf"(?:\s|{_EMOJI}|[\"')\]])*$")
 _CLAUSE_BREAK = re.compile(r"[,;|]|\s(?:but|and|or)\s", re.I)
 _SPONSOR_WORDING = re.compile(
-    r"sponsored\s+by|partnership\s+with|collaboration\s+with|gift\s+from", re.I
+    r"sponsored\s+by|partnership\s+with|collaboration\s+with|gift\s+from|"
+    r"patrocinad[oa]\s+por|colaboraci[oó]n\s+con|regalo\s+de",
+    re.I,
 )
 
 # Opening-caption heuristic: a review aid, not a platform rule.

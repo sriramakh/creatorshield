@@ -97,7 +97,7 @@ def rules_for(platform: str, markets: list[str]) -> dict[str, list[str]]:
     return rules
 
 
-# Promotion signals (English, Hindi, and common Hinglish transliterations).
+# Promotion signals (English, Hindi, common Hinglish transliterations, and Spanish).
 _PROMO_PATTERNS = [
     r"\b(?:use|apply)\s+(?:my\s+)?(?:promo\s+|discount\s+|coupon\s+)?code\b"
     r"(?!\s+(?:to|for|in|from|that|which|snippets?|blocks?|examples?|editors?)\b)",
@@ -118,6 +118,14 @@ _PROMO_PATTERNS = [
     r"कोड",
     r"(?:छूट|डिस्काउंट)",
     r"लिंक\s+बायो",
+    # Spanish: "usa mi código", "código de descuento", "20% de descuento", "link en mi bio",
+    # "patrocinado por", "en colaboración con".
+    r"\b(?:usa|use|utiliza|aplica|introduce)\s+(?:mi\s+|el\s+)?c[oó]digo\b",
+    r"\bc[oó]digo\s+(?:de\s+)?(?:descuento|promocional|promoci[oó]n|cup[oó]n)\b",
+    r"\b\d{1,3}\s?%\s+de\s+descuento\b",
+    r"\b(?:link|enlace)\s+(?:est[aá]\s+)?en\s+(?:mi\s+)?(?:bio|perfil)\b",
+    r"\bpatrocinad[oa]\s+por\b",
+    r"\ben\s+colaboraci[oó]n\s+con\b",
 ]
 # Food sense of "cured" (cured ham, salt-cured salmon) is not a health claim.
 _CURE = (
