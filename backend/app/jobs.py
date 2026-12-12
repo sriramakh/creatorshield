@@ -310,6 +310,12 @@ def run_maintenance(now: datetime | None = None) -> dict[str, int] | None:
                 result["partner_emails"] = run_partner_maintenance(now)
             except Exception:
                 log.exception("partner maintenance failed")
+            try:
+                from app.capacity import check_capacity
+
+                result["capacity_alerts"] = len(check_capacity(now))
+            except Exception:
+                log.exception("capacity check failed")
             return result
         finally:
             if use_lock:

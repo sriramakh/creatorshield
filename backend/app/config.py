@@ -129,6 +129,10 @@ class Settings(BaseSettings):
     # Runs in the API and the worker; a Postgres advisory lock keeps runs exclusive.
     # 0 disables the periodic loop (startup still runs it once in the worker).
     maintenance_interval_seconds: int = 900
+    # Email the owner when the server's disk, memory or CPU reaches this share (app/capacity.py),
+    # and remind them this often while it stays high.
+    capacity_alert_percent: float = 80.0
+    capacity_remind_hours: int = 72
     # A "processing" analysis is reset to failed after job_timeout + this grace; a
     # "queued" one after this grace once its queue entry has disappeared.
     stuck_job_grace_seconds: int = 600
