@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { errorMessage, partnerApi, type PartnerSignup } from "@/lib/partner";
 import { GoogleIcon } from "../auth/LoginPage";
-import { BrandMark } from "../shell/BrandMark";
+import { CaegisMark } from "./CaegisMark";
 import { Button, Callout, Checkbox, Field, Input, Select, Textarea } from "../ui";
 
 const SITE = "https://caegis.club";
@@ -24,7 +24,7 @@ export function PartnerFrame({ title, intro, children, footer }: { title: string
     <main className="flex min-h-dvh items-center justify-center bg-canvas px-4 py-12">
       <div className="w-full max-w-[460px]">
         <div className="mb-3 flex justify-center">
-          <BrandMark />
+          <CaegisMark />
         </div>
         <p className="mb-8 text-center text-[12px] font-medium tracking-[0.14em] text-ink-3 uppercase">Caegis Club · Partners</p>
         <div className="rounded-[12px] border border-line bg-surface p-6 shadow-[var(--shadow-pop)]">

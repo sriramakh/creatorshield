@@ -15,7 +15,7 @@ import {
   type PayoutDetails,
   type ReferralStatus,
 } from "@/lib/partner";
-import { BrandMark } from "../shell/BrandMark";
+import { CaegisMark } from "./CaegisMark";
 import { Badge, Button, Callout, CopyButton, Field, Input, Progress, Section, Select, Skeleton, StatTile, Textarea } from "../ui";
 import type { BadgeTone } from "../ui";
 
@@ -84,7 +84,7 @@ export function PartnerDashboard() {
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex h-14 max-w-[1100px] items-center justify-between gap-4 px-4">
           <div className="flex items-center gap-3">
-            <BrandMark />
+            <CaegisMark />
             <span className="hidden text-[12px] font-medium tracking-[0.14em] text-ink-3 uppercase sm:inline">Caegis Club</span>
           </div>
           <div className="flex items-center gap-3 text-sm">
