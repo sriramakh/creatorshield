@@ -141,9 +141,20 @@ _GUARANTEE = (
     r"muscles?|abs|height|works?|fix(?:es|ed)?)\b)"
     r"|\bguaranteed\s+(?:results?|cure|weight\s+loss|fat\s+loss|relief|growth)\b"
 )
+# Spanish. "el cura" is a priest, and "jamón curado" (cured ham) is food, so only
+# verb forms count, and not after an article.
+_CURE_ES = r"(?<!el )(?<!un )(?<!al )(?<!del )(?<!los )(?<!unos )\bcura(?:n|r|r[aá]|r[aá]n|s)?\b"
+_GUARANTEE_ES = (
+    r"\bgarantiza(?:d[oa]s?|mos|n)?\b(?=.{0,50}?\b(?:resultados?|cura[rn]?|adelgaza\w*|bajar?|"
+    r"perder?|peso|grasa|kilos?|kgs?|piel|cabello|pelo|acn[eé]|granos|manchas|arrugas|dolor|"
+    r"diabetes|c[aá]ncer|az[uú]car|presi[oó]n|inmunidad|m[uú]sculos?|abdominales|estatura|"
+    r"crecer|crecimiento|funciona|efectiv[oa])\b)"
+)
 _HEALTH_CLAIM_PATTERNS = [
     _CURE,
     _GUARANTEE,
+    _CURE_ES,
+    _GUARANTEE_ES,
     r"\b100\s?%\s+(?:results|effective|guaranteed)\b",
     r"\bdoctors\s+(?:hate|don'?t\s+want)\b",
     r"\bmiracle\b",
@@ -152,6 +163,14 @@ _HEALTH_CLAIM_PATTERNS = [
     r"गार(?:ं|न्)?[टत]ी",  # गारंटी / गारन्टी / गारन्ती (ASR spelling variants)
     r"इलाज",
     r"गोरा",
+    r"\b100\s?%\s+(?:efectiv[oa]s?|garantizad[oa]s?)\b",
+    r"\b(?:lo\s+que\s+)?los\s+m[eé]dicos\s+no\s+(?:quieren\s+que\s+(?:lo\s+)?sepas|te\s+(?:dicen|cuentan))\b",
+    # Not "de milagro" (narrowly) or a religious miracle: only miracle products and cures.
+    r"\bmilagros[oa]s?\b|\b(?:cura|remedio|tratamiento|crema|producto|pastilla|t[eé]|dieta)\s+milagro\b",
+    r"\b(?:pierde|perd[ií]|perder|baja|baj[eé]|bajar|adelgaza|adelgac[eé]|adelgazar)\s+"
+    r"\d+\s*(?:kg|kgs|kilos?|libras)\b",
+    r"\b(?:cura|soluci[oó]n)\s+(?:definitiva|permanente)\b|\bcurar?\s+para\s+siempre\b",
+    r"\bblanquea(?:r|miento|dora?)?\s+(?:de\s+)?(?:la\s+)?piel\b",
 ]
 _WATERMARK_PATTERNS = [
     r"\btik\s?tok\b",
@@ -660,8 +679,12 @@ def _market_label_findings(
 
 def _finance_guarantee_only(hit: tuple[TextItem, str]) -> bool:
     item, match = hit
-    if not re.fullmatch(r"guarantee[sd]?", match, re.IGNORECASE):
+    if not re.fullmatch(r"guarantee[sd]?|garantiza\w*", match, re.IGNORECASE):
         return False
     if not is_finance_claim(item.text):
         return False
-    return not any(pat.search(item.text) for pat in _HEALTH_RE if pat.pattern != _GUARANTEE)
+    return not any(
+        pat.search(item.text)
+        for pat in _HEALTH_RE
+        if pat.pattern not in (_GUARANTEE, _GUARANTEE_ES)
+    )

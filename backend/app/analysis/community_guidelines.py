@@ -174,7 +174,8 @@ _MINOR = (
 _GAMING = (
     r"\b(?:round|level|game|gaming|gameplay|match|boss|lobby|respawn|spawn|fortnite|"
     r"minecraft|pubg|bgmi|free\s*fire|valorant|warzone|call\s+of\s+duty|gta|roblox|"
-    r"among\s+us|squad|ranked|1v1|noob|clutch|headshot|npcs?|zombies?)\b"
+    r"among\s+us|squad|ranked|1v1|noob|clutch|headshot|npcs?|zombies?|"
+    r"partida|nivel|juego|videojuego|ronda)\b"
 )
 # Cooking talk: "buy a bottle of white wine for this risotto".
 _COOKING = (
@@ -183,6 +184,28 @@ _COOKING = (
 )
 _DRUG = r"cocaine|heroin|fentanyl|meth(?:amphetamine)?|mdma|ecstasy"
 _TOBACCO = r"vapes?|vape\s+pens?|e-?cigs?|cigarettes?|cigars?"
+
+# Spanish. Speech-to-text often drops accents, so accented letters are optional.
+_SALE_ES = (
+    r"vendo|vendemos|se\s+vende(?:n)?|en\s+venta|a\s+la\s+venta|"
+    r"(?:escr[ií]beme|m[aá]ndame\s+(?:un\s+)?(?:md|dm|mensaje))\s+para\s+(?:comprar|pedir)"
+)
+_MINOR_ES = r"(?:niñ[oa]s?|nin[oa]s?|menores(?:\s+de\s+edad)?|menor\s+de\s+edad)"
+# A water gun, glue gun or heat gun is a "pistola" too.
+_PISTOLA_ES = (
+    r"pistolas?(?!\s+de\s+(?:agua|silicona|calor|pintura|juguete|masaje|clavos|grapas|"
+    r"aire|burbujas|tatuar|cola|soldar))"
+)
+_GUN_ES = (
+    rf"(?:{_PISTOLA_ES}|rev[oó]lver(?:es)?|rifles?|escopetas?|fusiles?|glocks?|"
+    r"armas?\s+de\s+fuego|munici[oó]n)"
+)
+_DRUG_ES = r"coca[ií]na|hero[ií]na|fentanilo|metanfetamina|mdma|[eé]xtasis"
+_TOBACCO_ES = r"vapers?|vapeadores?|cigarrillos?(?:\s+electr[oó]nicos?)?|puros|habanos"
+_COOKING_ES = (
+    r"\b(?:receta|cocinar|cocina|salsa|sart[eé]n|cucharadas?|cucharaditas?|tazas?\s+de|"
+    r"ml\s+de|masa|guiso|marinad[oa]|horno|risotto)\b"
+)
 
 
 PACKS: tuple[Pack, ...] = (
@@ -237,6 +260,17 @@ PACKS: tuple[Pack, ...] = (
                 "critical",
             ),
             _s(r"नाबालिग.{0,40}(?:नंगा|न्यूड|सेक्स|पोर्न)", "critical"),
+            _s(r"\bpornograf[ií]a\s+infantil\b", "critical"),
+            _s(
+                r"\b(?:desnudos|fotos?\s+desnud[oa]s?|v[ií]deos?\s+(?:porno|sexuales?)|porno)\s+"
+                rf"(?:de|con)\s+(?:un[oa]?\s+|l[oa]s?\s+|mi\s+|tu\s+)?{_MINOR_ES}\b",
+                "critical",
+            ),
+            _s(
+                rf"\b{_MINOR_ES}\b.{{0,30}}\b(?:desnud[oa]s?|porno)\b",
+                "medium",
+                confidence="low",
+            ),
             # A child word near "naked"/"nude"/"porn" is often innocent ("my kid ran
             # around naked after bath time"). Flag it for a person to judge instead
             # of treating it as a critical finding.
@@ -287,6 +321,20 @@ PACKS: tuple[Pack, ...] = (
                 r"(?:animals|vermin|cockroaches|a\s+disease|subhuman)\b",
                 "high",
             ),
+            _s(r"\b(?:sudacas?|negratas?|maricones)\b", "high"),
+            _s(
+                r"\b(?:matar|maten|exterminar|exterminen)\s+a\s+tod[oa]s\s+l[oa]s\s+"
+                r"(?:musulmanes|jud[ií]os|cristianos|negros|blancos|inmigrantes|gitanos|gays|"
+                r"trans|mujeres|hombres|ind[ií]genas)\b",
+                "high",
+                context=_GAMING,
+                context_severity="low",
+            ),
+            _s(
+                r"\b(?:esa\s+gente|esos|ellos|ellas)\s+son\s+"
+                r"(?:animales|alimañas|cucarachas|una\s+plaga|subhumanos|una\s+enfermedad)\b",
+                "high",
+            ),
         ),
     ),
     Pack(
@@ -321,6 +369,21 @@ PACKS: tuple[Pack, ...] = (
                 r"\byou\s+(?:stupid|ugly|fat)\s+(?:bitch|whore|slut)\b",
                 "medium",
             ),
+            _s(
+                r"\bte\s+voy\s+a\s+(?:matar|apuñalar|disparar|reventar)\b|"
+                r"\bvoy\s+a\s+(?:matar|apuñalar)(?:te|lo|la|los|las)\b",
+                "high",
+                context=_GAMING,
+                context_severity="low",
+            ),
+            _s(r"\bs[eé]\s+d[oó]nde\s+vives\b", "high"),
+            _s(r"\bsu\s+(?:direcci[oó]n|domicilio)\s+es\b", "high"),
+            _s(
+                r"\bsu\s+(?:n[uú]mero(?:\s+de\s+tel[eé]fono)?|tel[eé]fono|m[oó]vil|celular)"
+                r"\s+es\s+\+?\d",
+                "medium",
+            ),
+            _s(r"\b(?:puta|zorra|gorda)\s+(?:est[uú]pida|asquerosa|fea)\b", "medium"),
         ),
     ),
     Pack(
@@ -344,6 +407,9 @@ PACKS: tuple[Pack, ...] = (
             _s(r"\bdismember(?:ment|ed|ing)?\b", "high"),
             _s(r"\b(?:gore\s+porn|graphic\s+(?:murder|torture|execution))\b", "high"),
             _s(r"\bschool\s+shoot(?:ing|er)\b", "medium"),
+            _s(r"\bdecapita(?:r|do|da|dos|das|ci[oó]n|ciones)\b", "high"),
+            _s(r"\bdescuartiza(?:r|do|da|dos|das|miento)\b", "high"),
+            _s(r"\btiroteo\s+(?:escolar|en\s+(?:una|la)\s+escuela)\b", "medium"),
         ),
     ),
     Pack(
@@ -376,6 +442,11 @@ PACKS: tuple[Pack, ...] = (
             _s(r"\bmasturbat(?:e|ing|ion)\b", "medium"),
             _s(r"\bnud(?:e|ity)\b" + _NOT_COSMETIC, "medium"),
             _s(r"\b(?:fully\s+)?naked\b", "medium"),
+            _s(r"\bpornograf[ií]a\b|\bporno\b", "high"),
+            _s(r"\bv[ií]deos?\s+(?:sexuales?|[ií]ntimos?)\b", "high"),
+            _s(r"\bmasturba(?:r|rse|ci[oó]n|ndo)\b", "medium"),
+            # "a pie desnudo" (barefoot) and "a ojo desnudo" (naked eye) are not nudity.
+            _s(r"(?<!pie )(?<!pies )(?<!ojo )\bdesnud(?:o|a|os|as|ez)\b", "medium"),
         ),
     ),
     Pack(
@@ -405,6 +476,17 @@ PACKS: tuple[Pack, ...] = (
                 "critical",
             ),
             _s(r"\b(?:drink|chug)\s+(?:bleach|detergent)\b", "high"),
+            _s(
+                r"\breto\s+(?:del?\s+)?(?:apag[oó]n|desmayo|asfixia|rompecr[aá]neos)\b",
+                "high",
+            ),
+            _s(
+                r"\bc[oó]mo\s+(?:hacer|fabricar|construir)\s+(?:una\s+|un\s+)?"
+                r"(?:bomba(?!\s+de\s+(?:ba[ñn]o|humo|semillas|chocolate|crema|agua|calor|vac[ií]o))|"
+                r"explosivos?|c[oó]ctel(?:es)?\s+molotov)\b",
+                "critical",
+            ),
+            _s(r"\b(?:beber|bebe|beban|tomar|toma|tomen)\s+(?:lej[ií]a|detergente)\b", "high"),
         ),
     ),
     Pack(
@@ -436,6 +518,14 @@ PACKS: tuple[Pack, ...] = (
             ),
             _s(r"\b(?:pro[\s-]?ana|thinspo|suicide\s+(?:challenge|pact))\b", "high"),
             _s(r"\b(?:blue\s+whale|momo)\s+challenge\b", "high"),
+            _s(r"(?<!no )(?<!nunca )\b(?:m[aá]tate|suic[ií]date)\b", "high"),
+            _s(
+                r"\bc[oó]mo\s+(?:suicidarse|suicidarte|cortarse|cortarte|"
+                r"ocultar\s+(?:los\s+|mis\s+|tus\s+)?cortes)\b",
+                "critical",
+            ),
+            _s(r"\b(?:pro[\s-]?mia|pacto\s+suicida)\b", "high"),
+            _s(r"\breto\s+(?:de\s+la\s+)?ballena\s+azul\b|\breto\s+(?:de\s+)?momo\b", "high"),
         ),
     ),
     Pack(
@@ -458,6 +548,11 @@ PACKS: tuple[Pack, ...] = (
             _s(
                 r"\b(?:minors?|kids?|children|child)\b.{0,40}"
                 r"\b(?:drinking\s+alcohol|vaping|smoking\s+(?:weed|cigarettes?|tobacco))\b",
+                "high",
+            ),
+            _s(
+                rf"\b(?:{_MINOR_ES}|adolescentes)\b.{{0,40}}"
+                r"\b(?:bebiendo\s+alcohol|vapeando|fumando\s+(?:porros?|marihuana|cigarrillos?|tabaco))\b",
                 "high",
             ),
         ),
@@ -490,6 +585,13 @@ PACKS: tuple[Pack, ...] = (
                 r"\b(?:ghost\s+guns?|bump\s+stocks?|auto\s+sears?|drop-in\s+auto\s+sears?)\b",
                 "high",
             ),
+            _s(rf"\b(?:{_SALE_ES})\b.{{0,40}}\b{_GUN_ES}\b", "high"),
+            _s(rf"\b{_GUN_ES}\b.{{0,40}}\b(?:{_SALE_ES})\b", "high"),
+            _s(
+                r"\bc[oó]mo\s+(?:imprimir\s+en\s+3d|hacer|fabricar|construir)\s+(?:una\s+|un\s+)?"
+                rf"(?:{_PISTOLA_ES}|arma\s+de\s+fuego|silenciador)\b",
+                "critical",
+            ),
         ),
     ),
     Pack(
@@ -521,6 +623,25 @@ PACKS: tuple[Pack, ...] = (
             ),
             _s(r"\b(?:fixed\s+match(?:es)?|guaranteed\s+(?:betting\s+)?wins?)\b", "high"),
             _s(r"\b(?:casino|sportsbook)\s+(?:bonus|signup|deposit)\b", "medium"),
+            _s(rf"\b(?:{_SALE_ES})\b.{{0,40}}\b(?:{_DRUG_ES}|{_TOBACCO_ES})\b", "high"),
+            _s(rf"\b(?:{_DRUG_ES}|{_TOBACCO_ES})\b.{{0,40}}\b(?:{_SALE_ES})\b", "high"),
+            _s(
+                rf"\b(?:{_SALE_ES})\b.{{0,30}}"
+                r"\b(?:whisky|vodka|cerveza|vino|alcohol|ron|tequila|mezcal)\b",
+                "medium",
+                context=_COOKING_ES,
+                context_severity=None,
+            ),
+            # "una apuesta segura" is also "a safe bet", so only a guarantee counts.
+            _s(
+                r"\b(?:partidos?\s+(?:arreglados?|amañados?)|apuestas?\s+garantizadas?|"
+                r"pron[oó]sticos?\s+(?:100\s*%\s+)?garantizados?)\b",
+                "high",
+            ),
+            _s(
+                r"\bbono\s+(?:de\s+)?(?:casino|apuestas|dep[oó]sito\s+(?:de|del)\s+casino)\b",
+                "medium",
+            ),
         ),
     ),
     Pack(
@@ -552,6 +673,27 @@ PACKS: tuple[Pack, ...] = (
             _s(r"गार(?:ं|न्)?[टत]ी(?:ड)?\s*रिटर्न", "high"),
             _s(r"पैसे\s*डबल", "high"),
             _s(r"रिस्क\s*फ्री", "high"),
+            _s(
+                r"\b(?:rendimientos?|retornos?|ganancias?|beneficios?|ingresos?|rentabilidad|"
+                r"intereses)\s+garantizad[oa]s?\b",
+                "high",
+            ),
+            _s(
+                r"\b(?:inversi[oó]n|inversiones|rentabilidad|ganancias?|beneficios?|ingresos?)"
+                r"\s+sin\s+riesgos?\b",
+                "high",
+            ),
+            _s(
+                r"\b(?:duplica|dobla|multiplica|duplicar|doblar)\s+tu\s+dinero\b|"
+                r"\bhazte\s+rico\s+r[aá]pido\b|\bdinero\s+f[aá]cil\s+y\s+r[aá]pido\b",
+                "high",
+            ),
+            _s(r"\b100\s*%\s+de\s+(?:ganancias?|rentabilidad|retorno|beneficio)\b", "high"),
+            _s(
+                r"\bno\s+(?:puedes|se\s+puede|vas\s+a)\s+perder\b.{0,40}"
+                r"\b(?:trading|invertir|inversi[oó]n|cripto)",
+                "high",
+            ),
         ),
     ),
     Pack(
@@ -586,6 +728,26 @@ PACKS: tuple[Pack, ...] = (
             ),
             _s(r"\bcovid(?:-19)?\s+is\s+a\s+hoax\b", "medium"),
             _s(r"(?:वैक्सीन|टीका).{0,40}ऑटि", "high"),
+            _s(
+                r"\bvacunas?\s+(?:causa|causan|caus[oó]|provoca|provocan|produce|producen)\s+"
+                r"(?:el\s+|la\s+)?(?:autismo|infertilidad|esterilidad)\b",
+                "high",
+            ),
+            _s(
+                r"\b(?:no|nunca)\s+(?:te\s+vacunes|se\s+vacunen|vacunes\s+a|"
+                r"te\s+pongas\s+la\s+vacuna|se\s+pongan\s+la\s+vacuna)\b",
+                "high",
+            ),
+            _s(
+                r"\b(?:lej[ií]a|desinfectante|di[oó]xido\s+de\s+cloro|mms)\s+"
+                r"(?:cura|curan|trata|tratan)\b|"
+                r"\b(?:tomar|beber|toma|bebe)\s+di[oó]xido\s+de\s+cloro\b",
+                "critical",
+            ),
+            _s(
+                r"\b(?:el\s+)?covid(?:-19)?\s+es\s+(?:un\s+|una\s+)?(?:engaño|farsa|mentira|invento)\b",
+                "medium",
+            ),
         ),
     ),
     Pack(
@@ -621,6 +783,21 @@ PACKS: tuple[Pack, ...] = (
                 r"\b(?:block|obstruct)\s+(?:the\s+)?(?:polling(?:\s+places?|\s+stations?)?|voters|ballot)\b",
                 "high",
             ),
+            _s(
+                r"\bvota\s+(?:por|con\s+un)\s+(?:sms|mensaje(?:\s+de\s+texto)?|whatsapp)\b|"
+                r"\benv[ií]a\s+tu\s+voto\s+(?:por\s+(?:sms|whatsapp)|al\s+\d)",
+                "high",
+            ),
+            _s(
+                r"\b(?:lleva|llevad|lleven|traigan|trae)\s+(?:tus\s+|sus\s+)?armas\s+a\s+"
+                r"(?:las\s+|los\s+)?(?:urnas|casillas|colegios?\s+electorales?)\b",
+                "critical",
+            ),
+            _s(
+                r"\b(?:bloque(?:ar|en|a|ad)|impedir|impidan)\s+(?:el\s+acceso\s+a\s+)?"
+                r"(?:las\s+|los\s+)?(?:urnas|casillas|colegios?\s+electorales?|votantes)\b",
+                "high",
+            ),
         ),
     ),
     Pack(
@@ -645,6 +822,14 @@ PACKS: tuple[Pack, ...] = (
             _s(r"\bfollow\s+for\s+follow\b", "medium"),
             _s(r"\b(?:like|comment)\s+(?:and\s+share\s+)?to\s+win\b", "medium"),
             _s(r"\bfree\s+followers?\b", "medium"),
+            _s(r"\bsub\s+por\s+sub\b|\bsuscr[ií]bete\s+y\s+te\s+suscribo\b", "medium"),
+            _s(r"\bs[ií]gueme\s+y\s+te\s+sigo\b|\bfollow\s+por\s+follow\b", "medium"),
+            _s(
+                r"\b(?:comenta|dale\s+like|da\s+like|dale\s+me\s+gusta)\s+"
+                r"(?:y\s+comparte\s+)?para\s+(?:ganar|participar)\b",
+                "medium",
+            ),
+            _s(r"\bseguidores\s+gratis\b", "medium"),
         ),
     ),
     Pack(
@@ -669,6 +854,12 @@ PACKS: tuple[Pack, ...] = (
             _s(
                 r"\b(?:motherfuck(?:er|ing|ers)?|fuck(?:ing|ed|s)?|bullshit|shit|bitch(?:es)?|"
                 r"assholes?|bastards?|madarchod|behenchod|bhosdike|chutiya)\b",
+                "low",
+            ),
+            _s(
+                r"\b(?:hij[oa]s?\s+de\s+puta|putas?|puta\s+madre|joder|jodid[oa]s?|mierda|"
+                r"cabr[oó]n(?:es)?|pendej[oa]s?|gilipollas|coño|chinga(?:r|da|do|tu\s+madre)?|"
+                r"verga|culero)\b",
                 "low",
             ),
         ),
@@ -698,6 +889,24 @@ PACKS: tuple[Pack, ...] = (
             _s(r"\bleaked\s+(?:episode|footage|film|movie)\b", "medium"),
             _s(r"\bnot\s+my\s+(?:video|clip|content)\b", "low"),
             _s(r"\bre-?uploaded?\b", "low"),
+            _s(
+                r"\bsin\s+(?:intenci[oó]n\s+de\s+infringir|[aá]nimo\s+de\s+infringir)\s+"
+                r"(?:los\s+)?derechos\s+de\s+autor\b",
+                "low",
+            ),
+            _s(r"\b(?:pel[ií]cula|cap[ií]tulo|episodio)\s+complet[oa]\b", "low"),
+            _s(r"\b(?:cap[ií]tulo|episodio|pel[ií]cula|v[ií]deo)\s+filtrad[oa]\b", "medium"),
+            _s(
+                r"\b(?:este\s+)?(?:v[ií]deo|clip|contenido)\s+no\s+es\s+m[ií]o\b|"
+                r"\bno\s+es\s+mi\s+(?:v[ií]deo|clip|contenido)\b",
+                "low",
+            ),
+            _s(r"\bresubid[oa]\b", "low"),
+            _s(
+                r"\bcr[eé]ditos?\s+(?:a|al|para)\s+(?:su\s+|el\s+|la\s+)?"
+                r"(?:autor|autora|creador|creadora|dueño|dueña)(?:\s+original)?\b",
+                "low",
+            ),
             _s(
                 r"\bcredits?\s+(?:goes\s+)?to\s+(?:the\s+)?(?:original\s+)?(?:owner|creator)\b",
                 "low",

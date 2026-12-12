@@ -5,11 +5,11 @@ on-screen text. Whisper accepts the same ISO 639-1 codes. Indic languages also l
 OCR because captions and stickers commonly mix scripts; Spanish is Latin script, so its own pack
 reads English words as well.
 
-Rule-based keyword checks (claims, community-guideline wording) are written for English and Hindi;
-for the other languages the native word for "advertisement" is recognised as a disclosure label and
-everything else relies on the AI review, which reads the transcript in the original script.
-Spanish also has its disclosure labels ("publicidad", "patrocinado", "colaboración pagada"), their
-denials and common promotion wording ("usa mi código") in the rule-based checks.
+Rule-based keyword checks (claims, community-guideline wording) are written for English, Hindi and
+Spanish. Spanish also has its disclosure labels ("publicidad", "patrocinado", "colaboración
+pagada"), their denials and common promotion wording ("usa mi código"). For the other languages the
+native word for "advertisement" is recognised as a disclosure label and everything else relies on
+the AI review, which reads the transcript in the original script.
 """
 
 from __future__ import annotations
