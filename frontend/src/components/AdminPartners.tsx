@@ -16,7 +16,7 @@ export function AdminPartners() {
   const [refs, setRefs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [credit, setCredit] = useState({ email: "", code: "" });
-  const [manual, setManual] = useState({ email: "", currency: "INR", amount: "", date: new Date().toISOString().slice(0, 10), reference: "" });
+  const [manual, setManual] = useState({ email: "", currency: "INR", amount: "", date: "", reference: "" });
 
   const load = useCallback(() => {
     partnerApi
