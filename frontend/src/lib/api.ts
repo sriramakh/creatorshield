@@ -692,11 +692,14 @@ export function formatApiDetail(detail: unknown, fallback: string): string {
 const authListeners = new Set<() => void>();
 let authRequired = false;
 
-/** /login?next=<this page>, unless we are already on a sign-in page. */
+/**
+ * /login?next=<this page>, unless we are already on a sign-in page. The partner portal (/partner)
+ * has its own sign-in, so a creator-side 401 there (such as /api/config) must not leave it.
+ */
 export function redirectToLogin() {
   if (typeof window === "undefined") return;
   const { pathname, search } = window.location;
-  if (pathname.startsWith("/login")) return;
+  if (pathname.startsWith("/login") || pathname === "/partner" || pathname.startsWith("/partner/")) return;
   // A full page load (the login page lives outside the app shell).
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination
   window.location.href = `/login?next=${encodeURIComponent(pathname + search)}`;
