@@ -8,6 +8,8 @@ on, so these are whole-server figures, including the other sites that share the 
 - Memory: share in use (1 - MemAvailable / MemTotal). Alerts after 30 minutes above the limit.
 - CPU: share of time the processors were busy since the previous check (I/O wait counts as
   idle). Alerts after an hour above the limit, so one build or a burst of videos does not.
+  "Steal" (time the hosting provider gave to other customers) counts as busy, because the server
+  cannot use it either; the email says how much of the figure it is.
 
 One email lists everything that is high; it repeats every ``capacity_remind_hours`` while the
 problem lasts. Redis keeps the state, so the API and the worker share it.
@@ -75,8 +77,8 @@ def memory_usage(meminfo: str | None = None) -> tuple[float, str] | None:
     return percent, f"{used_gb:.1f} GB in use of {total * 1024 / 1_000_000_000:.0f} GB"
 
 
-def cpu_counters(stat: str | None = None) -> tuple[int, int] | None:
-    """(total, idle) jiffies from the first line of /proc/stat. I/O wait counts as idle."""
+def cpu_counters(stat: str | None = None) -> tuple[int, int, int] | None:
+    """(total, idle, steal) jiffies from the first line of /proc/stat. I/O wait counts as idle."""
     if stat is None:
         try:
             stat = Path("/proc/stat").read_text()
@@ -87,7 +89,8 @@ def cpu_counters(stat: str | None = None) -> tuple[int, int] | None:
         return None
     fields = [int(x) for x in first[1:9] if x.isdigit()]
     idle = fields[3] + fields[4]  # idle + iowait
-    return sum(fields), idle
+    steal = fields[7] if len(fields) > 7 else 0
+    return sum(fields), idle, steal
 
 
 def cpu_usage(redis: Any, now: datetime, stat: str | None = None) -> tuple[float, str] | None:
@@ -95,20 +98,26 @@ def cpu_usage(redis: Any, now: datetime, stat: str | None = None) -> tuple[float
     counters = cpu_counters(stat)
     if counters is None:
         return None
-    total, idle = counters
+    total, idle, steal = counters
     key = PREFIX + "cpu-sample"
     previous = redis.get(key)
-    redis.set(key, f"{now.timestamp()}:{total}:{idle}", ex=CPU_SAMPLE_MAX_SECONDS * 2)
+    redis.set(key, f"{now.timestamp()}:{total}:{idle}:{steal}", ex=CPU_SAMPLE_MAX_SECONDS * 2)
     if previous is None:
         return None
     try:
-        then, prev_total, prev_idle = (float(x) for x in previous.decode().split(":"))
+        parts = [float(x) for x in previous.decode().split(":")]
+        then, prev_total, prev_idle = parts[:3]
+        prev_steal = parts[3] if len(parts) > 3 else float(steal)
     except ValueError:
         return None
     if not 0 < now.timestamp() - then <= CPU_SAMPLE_MAX_SECONDS or total <= prev_total:
         return None
-    percent = 100 * (1 - (idle - prev_idle) / (total - prev_total))
+    span = total - prev_total
+    percent = 100 * (1 - (idle - prev_idle) / span)
     detail = f"{os.cpu_count() or '?'} cores"
+    stolen = 100 * (steal - prev_steal) / span
+    if stolen >= 5:
+        detail += f"; {stolen:.0f} points of it is steal, CPU the hosting provider gave to others"
     getloadavg = getattr(os, "getloadavg", None)  # not on Windows
     if getloadavg is not None:
         try:
@@ -150,6 +159,8 @@ def _email_text(high: list[str], usage: dict[str, tuple[float, str]], limit: flo
         "",
         "Time to plan an upgrade: a bigger server plan, or the move to a cloud host such as AWS.",
         "The server is shared with other sites, so their use counts towards these figures.",
+        "If much of the CPU figure is steal, the hosting provider's machine is overbooked:",
+        "a bigger plan on the same host may not help; a dedicated or cloud server will.",
         "",
         "What happens when each runs out:",
         "- Disk: uploads, reports and the database stop working.",

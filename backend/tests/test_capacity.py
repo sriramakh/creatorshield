@@ -106,10 +106,11 @@ def test_readings_from_proc() -> None:
 
     r = FakeRedis()
     first = "cpu  100 0 100 700 100 0 0 0 0 0\n"  # total 1000, idle+iowait 800
-    second = "cpu  500 0 300 900 100 0 0 0 0 0\n"  # total 1800, idle+iowait 1000
+    second = "cpu  300 0 200 900 100 0 0 300 0 0\n"  # total 1800, idle+iowait 1000, steal 300
     assert capacity.cpu_usage(r, T0, first) is None  # first sample only
-    percent, _ = capacity.cpu_usage(r, T0 + timedelta(minutes=15), second) or (0.0, "")
+    percent, detail = capacity.cpu_usage(r, T0 + timedelta(minutes=15), second) or (0.0, "")
     assert round(percent) == 75  # 600 busy of 800
+    assert "38 points of it is steal" in detail  # 300 of 800
     # A sample older than an hour is not averaged over.
     assert capacity.cpu_usage(r, T0 + timedelta(hours=3), second) is None
 
