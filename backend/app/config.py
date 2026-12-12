@@ -93,6 +93,28 @@ class Settings(BaseSettings):
     trial_reviews: int = 3
     # Where customers renew or change their plan.
     pricing_url: str = "https://caegis.club/in/pricing"
+    # Caegis Club partner programme (app/partners.py). Rates are basis points (2000 = 20%).
+    site_url: str = "https://caegis.club"
+    # (paying referred accounts needed, rate): the highest tier reached applies for the month.
+    partner_tiers: list[tuple[int, int]] = [(1, 2000), (100, 2500), (500, 3000)]
+    partner_tail_bps: int = 1000  # after an account's first partner_first_months months
+    partner_agency_bps: int = 1500  # agency plans, during their first partner_first_months months
+    partner_first_months: int = 12
+    partner_cookie_days: int = 90
+    # Cookie domain for the referral cookie, so caegis.club/r/CODE is seen by app.caegis.club.
+    # None: the parent of FRONTEND_URL's host (app.caegis.club -> caegis.club); "" = host only.
+    partner_cookie_domain: str | None = None
+    # An account made by a payment can still be credited at its first sign-ins for this long.
+    partner_late_attribution_days: int = 30
+    partner_payout_delay_days: int = 45
+    # Minimum payout per currency, in the smallest unit (paise, cents, pence).
+    partner_min_payout: dict[str, int] = {"INR": 200000, "USD": 2500, "GBP": 2000}
+    # Indian prices include GST: commission is on the amount without it.
+    partner_inr_tax_percent: float = 18.0
+    # Used only when a payment does not report its processing fee.
+    partner_fee_estimate_percent: dict[str, float] = {"INR": 2.36, "USD": 5.0, "GBP": 5.0}
+    # Monthly creator price per currency: an agency account counts as this many accounts.
+    partner_plan_prices: dict[str, int] = {"INR": 599900, "USD": 6900, "GBP": 5500}
 
     database_url: str = (
         "postgresql+psycopg://creatorshield:creatorshield_dev@localhost:5432/creatorshield"

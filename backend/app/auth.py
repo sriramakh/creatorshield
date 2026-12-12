@@ -208,8 +208,8 @@ def session_cookie_name(settings) -> str:  # type: ignore[no-untyped-def]
 
 
 # Routes that work without signing in. Sign-in endpoints check the request origin themselves; the
-# billing webhook is verified by its signature.
-_PUBLIC_PREFIXES = ("/api/auth/",)
+# billing webhook is verified by its signature. The partner portal checks its own session.
+_PUBLIC_PREFIXES = ("/api/auth/", "/api/partners/")
 _WEBHOOK_PATHS = frozenset({"/api/billing/razorpay/webhook", "/api/billing/paddle/webhook"})
 
 

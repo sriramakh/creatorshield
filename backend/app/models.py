@@ -23,6 +23,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     text,
 )
@@ -535,3 +536,147 @@ class AiUsage(TenantMixin, Base):
     output_tokens: Mapped[int] = mapped_column(Integer, default=0)
     reasoning_tokens: Mapped[int] = mapped_column(Integer, default=0)
     cost_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
+# ------------------------------------------------------------------------------- partner programme
+# Caegis Club partners (app/partners.py). No row-level security: only partner and admin code
+# use these tables.
+
+
+class Partner(Base):
+    """Someone who refers customers for commission. Separate from customer accounts (users)."""
+
+    __tablename__ = "partners"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    email: Mapped[str] = mapped_column(String(254), unique=True, index=True)  # lower-case
+    name: Mapped[str] = mapped_column(String(200), default="")
+    company: Mapped[str] = mapped_column(String(200), default="")
+    country: Mapped[str] = mapped_column(String(2), default="")  # IN | US | GB | ... ("" unknown)
+    audience: Mapped[str] = mapped_column(Text, default="")  # how they plan to share Caegis
+    code: Mapped[str] = mapped_column(String(20), unique=True, index=True)  # upper-case
+    status: Mapped[str] = mapped_column(String(16), default="active")  # active | suspended
+    google_sub: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Payout details, encrypted with TOKEN_ENCRYPTION_KEY (app.integrations.common).
+    payout_name: Mapped[str] = mapped_column(String(200), default="")
+    payout_method: Mapped[str] = mapped_column(String(32), default="")
+    payout_details_enc: Mapped[str] = mapped_column(Text, default="")
+    tax_id_enc: Mapped[str] = mapped_column(Text, default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+
+
+class PartnerSession(Base):
+    """A signed-in partner browser. Only a hash of the cookie value is stored."""
+
+    __tablename__ = "partner_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    partner_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("partners.id", ondelete="CASCADE"), index=True
+    )
+
+
+class PartnerClick(Base):
+    """One visitor following a partner link on one day (an anonymous hash, not the address)."""
+
+    __tablename__ = "partner_clicks"
+    __table_args__ = (UniqueConstraint("partner_id", "day", "visitor"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    partner_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("partners.id", ondelete="CASCADE"), index=True
+    )
+    day: Mapped[date] = mapped_column(Date)
+    visitor: Mapped[str] = mapped_column(String(64))
+
+
+class Referral(Base):
+    """Which partner a customer account is credited to (at most one, never changed by a click)."""
+
+    __tablename__ = "referrals"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    partner_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("partners.id", ondelete="CASCADE"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    source: Mapped[str] = mapped_column(String(16))  # link | code | checkout | signin | admin
+    first_paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PartnerCommission(Base):
+    """One payment (or refund) by a referred account and the partner's share of it.
+
+    The rate and commission are set when the month closes (app.partners.close_months), because the
+    tier depends on how many referred accounts paid that month.
+    """
+
+    __tablename__ = "partner_commissions"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    partner_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("partners.id", ondelete="CASCADE"), index=True
+    )
+    workspace_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("workspaces.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # "<provider>:<payment, refund or adjustment id>": each one is counted once.
+    reference: Mapped[str] = mapped_column(String(100), unique=True)
+    original: Mapped[str] = mapped_column(
+        String(100), default=""
+    )  # refunds: the payment's reference
+    kind: Mapped[str] = mapped_column(String(16))  # payment | refund | manual
+    paid_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    month: Mapped[date] = mapped_column(Date, index=True)  # first day of paid_at's month (UTC)
+    currency: Mapped[str] = mapped_column(String(3))
+    gross_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    net_minor: Mapped[int] = mapped_column(BigInteger, default=0)  # after tax and payment fees
+    account_month: Mapped[int] = mapped_column(Integer, default=1)  # 1 = the first paid month
+    agency: Mapped[bool] = mapped_column(Boolean, default=False)
+    rate_bps: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    commission_minor: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    statement_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("partner_statements.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+
+
+class PartnerStatement(Base):
+    """A partner's commission for one month in one currency.
+
+    carried: below the minimum payout, rolled into the next statement; rolled: included in a later
+    statement; due: to be paid by ``due_on``; paid: the owner recorded the transfer.
+    """
+
+    __tablename__ = "partner_statements"
+    __table_args__ = (UniqueConstraint("partner_id", "month", "currency"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    partner_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("partners.id", ondelete="CASCADE"), index=True
+    )
+    month: Mapped[date] = mapped_column(Date)
+    currency: Mapped[str] = mapped_column(String(3))
+    paying_accounts: Mapped[int] = mapped_column(Integer, default=0)
+    tier_bps: Mapped[int] = mapped_column(Integer, default=0)
+    earned_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    carried_in_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    total_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    status: Mapped[str] = mapped_column(String(16))  # carried | rolled | due | paid
+    due_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    paid_reference: Mapped[str] = mapped_column(String(200), default="")
+    owner_reminded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )

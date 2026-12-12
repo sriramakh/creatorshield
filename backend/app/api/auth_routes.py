@@ -51,6 +51,7 @@ from app.integrations.common import (
 )
 from app.models import EmailLog, User, Workspace
 from app.notify import Email, owner_emails, send_all
+from app.partners import REF_COOKIE, attribute, attribute_late, normalize_code
 from app.tenancy import DEFAULT_WORKSPACE_ID, system_session
 
 log = logging.getLogger(__name__)
@@ -283,25 +284,41 @@ SIGNUP_PREFIX = "su."  # "." never appears in sign-in link tokens (token_urlsafe
 _SIGNUP_KEY = "creatorshield:signup:"
 
 
-def _issue_signup(email: str, settings: Settings) -> str:
+def _issue_signup(email: str, settings: Settings, ref: str = "", ref_source: str = "") -> str:
     """A single-use link that creates a trial account for ``email`` when it is opened.
 
     Kept in Redis (only its hash as the key), so no account exists until the address is confirmed.
+    A partner code (typed, or from the referral cookie) travels with it, so the account is credited
+    even when the link is opened on another device.
     """
     from app.jobs import get_redis
 
     token = SIGNUP_PREFIX + secrets.token_urlsafe(32)
-    get_redis().set(_SIGNUP_KEY + token_hash(token), email, ex=settings.login_link_minutes * 60)
+    value = json.dumps({"email": email, "ref": ref, "ref_source": ref_source})
+    get_redis().set(_SIGNUP_KEY + token_hash(token), value, ex=settings.login_link_minutes * 60)
     return token
 
 
-def _consume_signup(token: str) -> str | None:
+def _consume_signup(token: str) -> dict[str, str] | None:
     from app.jobs import get_redis
 
     raw = get_redis().getdel(_SIGNUP_KEY + token_hash(token))
     if raw is None:
         return None
-    return raw.decode() if isinstance(raw, bytes) else str(raw)
+    text = raw.decode() if isinstance(raw, bytes) else str(raw)
+    if not text.startswith("{"):
+        return {"email": text, "ref": "", "ref_source": ""}  # links issued before partner codes
+    value = json.loads(text)
+    return {k: str(value.get(k) or "") for k in ("email", "ref", "ref_source")}
+
+
+def _referral(typed: str | None, request: Request) -> tuple[str, str]:
+    """The partner code for a new account: one the person typed, else the referral cookie."""
+    code = normalize_code(typed)
+    if code:
+        return code, "code"
+    cookie = normalize_code(request.cookies.get(REF_COOKIE))
+    return (cookie, "link") if cookie else ("", "")
 
 
 def new_trial_emails(user: User) -> list[Email]:
@@ -315,6 +332,7 @@ def new_trial_emails(user: User) -> list[Email]:
 class EmailLinkRequest(BaseModel):
     email: str = Field(max_length=254)
     next: str | None = Field(default=None, max_length=500)
+    ref: str | None = Field(default=None, max_length=40)  # a partner code typed at sign-up
 
 
 @router.post("/email")
@@ -339,7 +357,7 @@ def request_email_link(
         if user is None and settings.trial_reviews > 0:
             # New here: a link that starts a free trial once they open it.
             try:
-                signup = _issue_signup(email, settings)
+                signup = _issue_signup(email, settings, *_referral(body.ref, request))
             except Exception:
                 log.exception("could not issue a sign-up link")
                 raise HTTPException(
@@ -412,18 +430,23 @@ def _signup_user(db: Any, token: str, owner_mail: list[Email]) -> User | None:
     got in the meantime (a payment, say). None when the link is spent, expired or the account is
     suspended."""
     try:
-        email = _consume_signup(token)
+        link = _consume_signup(token)
     except Exception:
         log.exception("could not read a sign-up link")
         raise HTTPException(503, "Sign-up is unavailable right now. Try again shortly.") from None
-    if email is None:
+    if link is None:
         return None
-    user = find_user(db, email)
+    user = find_user(db, link["email"])
     if user is None:
-        user = create_trial(db, email)
+        user = create_trial(db, link["email"])
         db.flush()
         owner_mail.extend(new_trial_emails(user))
+        owner_mail.extend(
+            attribute(db, user.workspace_id, link["ref"], link["ref_source"] or "link")
+        )
         return user
+    if link["ref"] and can_sign_in(db, user):
+        owner_mail.extend(attribute_late(db, user.workspace_id, link["ref"]))
     return user if can_sign_in(db, user) else None
 
 
@@ -433,7 +456,7 @@ class EmailLinkVerify(BaseModel):
 
 @router.post("/email/verify")
 def verify_email_link(
-    body: EmailLinkVerify, response: Response, background: BackgroundTasks
+    body: EmailLinkVerify, request: Request, response: Response, background: BackgroundTasks
 ) -> dict[str, bool]:
     settings = get_settings()
     extra: list[Email] = []
@@ -442,6 +465,8 @@ def verify_email_link(
             user = _signup_user(db, body.token, extra)
         else:
             user = consume_login_token(db, body.token)
+            if user is not None:
+                extra += attribute_late(db, user.workspace_id, request.cookies.get(REF_COOKIE))
         if user is None:
             db.commit()  # the token is spent even when refused
             raise HTTPException(
@@ -462,7 +487,10 @@ def verify_email_link(
 
 
 @router.get("/google/start", include_in_schema=False)
-def google_start(next: Annotated[str | None, Query(max_length=500)] = None) -> RedirectResponse:
+def google_start(
+    next: Annotated[str | None, Query(max_length=500)] = None,
+    ref: Annotated[str | None, Query(max_length=40)] = None,
+) -> RedirectResponse:
     settings = get_settings()
     if not settings.google_login_configured:
         return RedirectResponse(_frontend("/login?error=google_unavailable", settings), 303)
@@ -471,7 +499,12 @@ def google_start(next: Annotated[str | None, Query(max_length=500)] = None) -> R
     binding = secrets.token_urlsafe(24)
     state = create_oauth_state(
         "google_login",
-        {"verifier": verifier, "nonce": nonce, "next": _safe_next(next)},
+        {
+            "verifier": verifier,
+            "nonce": nonce,
+            "next": _safe_next(next),
+            "ref": normalize_code(ref),
+        },
         binding=binding,
     )
     params = {
@@ -549,7 +582,9 @@ def google_identity(code: str, verifier: str, nonce: str, settings: Settings) ->
     return claims
 
 
-def _google_user(claims: dict[str, Any], settings: Settings) -> tuple[str, list[Email]] | str:
+def _google_user(
+    claims: dict[str, Any], settings: Settings, ref: tuple[str, str] = ("", "")
+) -> tuple[str, list[Email]] | str:
     """Find or create the account: (cookie, emails to send) or an error code.
 
     Addresses in ADMIN_EMAILS join the pilot workspace; anyone else new starts a free trial (when
@@ -569,6 +604,9 @@ def _google_user(claims: dict[str, Any], settings: Settings) -> tuple[str, list[
             user = create_trial(db, email, name=str(claims.get("name") or "")[:200])
             db.flush()
             mail += new_trial_emails(user)
+            mail += attribute(db, user.workspace_id, ref[0], ref[1] or "link")
+        elif user is not None and ref[0]:
+            mail += attribute_late(db, user.workspace_id, ref[0])
         if user is None:
             db.commit()
             return "no_account"
@@ -612,8 +650,20 @@ def google_callback(
         claims = google_identity(code, payload["verifier"], payload["nonce"], settings)
     except IntegrationError as exc:
         log.warning("Google sign-in failed: %s", exc.user_message)
+        if "payload" in locals() and payload.get("audience") == "partner":
+            return _partner_redirect(None, "google_failed", settings)
         return fail("google_failed")
-    result = _google_user(claims, settings)
+    if payload.get("audience") == "partner":
+        from app.partners import google_sign_in
+
+        outcome = google_sign_in(claims, payload)
+        if isinstance(outcome, str):
+            return _partner_redirect(None, outcome, settings, payload.get("mode") == "signup")
+        partner_token, partner_mail = outcome
+        if partner_mail:
+            background.add_task(send_all, partner_mail)
+        return _partner_redirect(partner_token, None, settings)
+    result = _google_user(claims, settings, _referral(payload.get("ref"), request))
     if isinstance(result, str):
         return fail(result)
     token, mail = result
@@ -622,4 +672,28 @@ def google_callback(
     response = RedirectResponse(_frontend(_safe_next(payload.get("next")), settings), 303)
     response.delete_cookie(LOGIN_BINDING_COOKIE, path="/api/auth/google")
     _set_session_cookie(response, token, settings)
+    return response
+
+
+def _partner_redirect(
+    token: str | None, error: str | None, settings: Settings, signup: bool = False
+) -> RedirectResponse:
+    """The end of a partner's Google sign-in: their dashboard, or the sign-in page with an error."""
+    from app.partners import partner_cookie_name, portal_url
+
+    target = (
+        portal_url() if token else portal_url(f"/{'join' if signup else 'login'}?error={error}")
+    )
+    response = RedirectResponse(target, 303)
+    response.delete_cookie(LOGIN_BINDING_COOKIE, path="/api/auth/google")
+    if token:
+        response.set_cookie(
+            partner_cookie_name(settings),
+            token,
+            max_age=settings.session_days * 86400,
+            httponly=True,
+            secure=_secure(settings),
+            samesite="lax",
+            path="/",
+        )
     return response

@@ -908,9 +908,16 @@ export const api = {
   logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
   passwordLogin: (username: string, password: string) =>
     request<{ ok: boolean }>("/api/auth/password", json({ username, password })),
-  emailLink: (email: string, next?: string) => request<{ sent: boolean }>("/api/auth/email", json({ email, next })),
+  emailLink: (email: string, next?: string, ref?: string) =>
+    request<{ sent: boolean }>("/api/auth/email", json({ email, next, ref: ref || undefined })),
   verifyEmailLink: (token: string) => request<{ ok: boolean }>("/api/auth/email/verify", json({ token })),
-  googleStartUrl: (next?: string) => `${API_URL}/api/auth/google/start${next ? `?next=${enc(next)}` : ""}`,
+  googleStartUrl: (next?: string, ref?: string) => {
+    const params = new URLSearchParams();
+    if (next) params.set("next", next);
+    if (ref) params.set("ref", ref);
+    const query = params.toString();
+    return `${API_URL}/api/auth/google/start${query ? `?${query}` : ""}`;
+  },
   adminAccounts: () => request<AdminAccount[]>("/api/admin/accounts"),
   adminCreateAccount: (body: NewAccountInput) => request<{ id: string; email: string }>("/api/admin/accounts", json(body)),
   adminUpdateAccount: (id: string, body: AccountChange) =>

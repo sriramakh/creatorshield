@@ -25,7 +25,7 @@ export function safeNext(value: string | null): string {
   return value;
 }
 
-function GoogleIcon() {
+export function GoogleIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden className="size-4">
       <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z" />
@@ -49,6 +49,8 @@ export function LoginPage() {
   const [busy, setBusy] = useState<"email" | "password" | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [showPilot, setShowPilot] = useState(false);
+  const [refCode, setRefCode] = useState("");
+  const [showRef, setShowRef] = useState(false);
 
   useEffect(() => {
     api
@@ -69,7 +71,7 @@ export function LoginPage() {
     setFormError(null);
     setBusy("email");
     try {
-      await api.emailLink(email.trim(), next);
+      await api.emailLink(email.trim(), next, refCode);
       setSentTo(email.trim());
     } catch (err) {
       setFormError(errorMessage(err));
@@ -98,7 +100,7 @@ export function LoginPage() {
           <BrandMark />
         </div>
         <div className="rounded-[12px] border border-line bg-surface p-6 shadow-[var(--shadow-pop)]">
-          <h1 className="text-xl font-semibold text-ink">{options?.signup ? `Sign in or sign up` : `Sign in to ${BRAND.name}`}</h1>
+          <h1 className="text-xl font-semibold text-ink">{options?.signup ? "Creator sign-in or sign-up" : `Creator sign-in`}</h1>
           <p className="mt-1 text-sm text-ink-2">
             {options?.signup
               ? `New here? Continue with Google or your email to start a free trial. Subscribers: use the email you paid with.`
@@ -118,7 +120,7 @@ export function LoginPage() {
 
           {options?.google && (
             <a
-              href={api.googleStartUrl(next)}
+              href={api.googleStartUrl(next, refCode)}
               className="mt-5 flex h-11 w-full items-center justify-center gap-2.5 rounded-[6px] border border-line-strong bg-surface text-[15px] font-medium text-ink hover:bg-surface-2"
             >
               <GoogleIcon /> Continue with Google
@@ -159,6 +161,29 @@ export function LoginPage() {
                 </form>
               )}
             </>
+          )}
+
+          {options?.signup && !sentTo && (
+            <div className="mt-4">
+              {showRef ? (
+                <Field label="Partner code" hint="From the person who recommended Caegis. Enter it before you continue.">
+                  {(p) => (
+                    <Input
+                      {...p}
+                      value={refCode}
+                      maxLength={20}
+                      autoComplete="off"
+                      onChange={(e) => setRefCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+                      placeholder="e.g. MAYA4821"
+                    />
+                  )}
+                </Field>
+              ) : (
+                <button type="button" onClick={() => setShowRef(true)} className="text-sm text-ink-3 hover:text-ink hover:underline">
+                  Have a partner code?
+                </button>
+              )}
+            </div>
           )}
 
           {formError && (
@@ -203,6 +228,10 @@ export function LoginPage() {
           {options?.signup ? "Want a full plan?" : "No account yet?"}{" "}
           <a href="https://caegis.club/pricing" className="font-medium text-accent hover:underline">
             See plans
+          </a>
+          {" · "}
+          <a href="/partner/login" className="font-medium text-accent hover:underline">
+            Partner sign-in
           </a>
         </p>
       </div>

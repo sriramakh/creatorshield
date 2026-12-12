@@ -148,6 +148,13 @@ def process_delivery(event_id: str, payload: dict[str, Any]) -> tuple[str, list[
 
 
 def handle_event(db: Session, event: str, payload: dict[str, Any]) -> tuple[str, list[Email]]:
+    from app.partners import on_billing_event
+
+    outcome, emails = _handle_event(db, event, payload)
+    return outcome, emails + on_billing_event(db, "razorpay", event, payload)
+
+
+def _handle_event(db: Session, event: str, payload: dict[str, Any]) -> tuple[str, list[Email]]:
     settings = get_settings()
     if event.startswith("subscription."):
         return _subscription_event(db, event, payload, settings)

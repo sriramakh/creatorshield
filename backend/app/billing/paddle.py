@@ -248,6 +248,15 @@ def process_delivery(event_id: str, payload: dict[str, Any]) -> tuple[str, list[
 def handle_event(
     db: Session, event: str, payload: dict[str, Any], *, payer_email: str = ""
 ) -> tuple[str, list[Email]]:
+    from app.partners import on_billing_event
+
+    outcome, emails = _handle_event(db, event, payload, payer_email=payer_email)
+    return outcome, emails + on_billing_event(db, "paddle", event, payload)
+
+
+def _handle_event(
+    db: Session, event: str, payload: dict[str, Any], *, payer_email: str = ""
+) -> tuple[str, list[Email]]:
     settings = get_settings()
     data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
     if event in SUBSCRIPTION_EVENTS:

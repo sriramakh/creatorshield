@@ -299,11 +299,18 @@ def run_maintenance(now: datetime | None = None) -> dict[str, int] | None:
 
                 purge_expired_auth(db)
                 db.commit()
-                return {
+                result = {
                     "stuck_reset": reset_stuck_jobs(db, settings, now),
                     "analyses_purged": purge_expired(db, now),
                     "orphans_removed": sweep_orphan_storage(db, settings, now),
                 }
+            try:
+                from app.partners import run_partner_maintenance
+
+                result["partner_emails"] = run_partner_maintenance(now)
+            except Exception:
+                log.exception("partner maintenance failed")
+            return result
         finally:
             if use_lock:
                 lock_conn.execute(
