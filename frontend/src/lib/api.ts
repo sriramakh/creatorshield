@@ -938,6 +938,8 @@ export interface AdminNewsletter {
   enabled: boolean;
   changed_at: string | null;
   changed_by: string;
+  /** While off: the newsletter switches itself on when a customer signs up after this time. */
+  auto_after: string | null;
   schedule: { weekday: string; hour: number; timezone: string };
   postal_address: string;
   email_configured: boolean;
@@ -982,7 +984,8 @@ export const api = {
   adminActivity: () => request<AdminActivity>("/api/admin/activity"),
   adminSendLink: (id: string) => request<{ sent: number }>(`/api/admin/accounts/${enc(id)}/send-link`, { method: "POST" }),
   adminNewsletter: () => request<AdminNewsletter>("/api/admin/newsletter"),
-  adminNewsletterSwitch: (enabled: boolean) => request<{ enabled: boolean }>("/api/admin/newsletter", json({ enabled }, "PUT")),
+  adminNewsletterSwitch: (enabled: boolean, auto?: boolean) =>
+    request<{ enabled: boolean; auto_after: string | null }>("/api/admin/newsletter", json({ enabled, auto }, "PUT")),
   adminNewsletterUpcoming: (body: { subject: string; note: string; skip: boolean }) =>
     request<NewsletterIssueRow>("/api/admin/newsletter/upcoming", json(body, "PUT")),
   adminNewsletterTest: () => request<{ sent_to: string; articles: number }>("/api/admin/newsletter/test", { method: "POST" }),

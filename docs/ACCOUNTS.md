@@ -88,6 +88,13 @@ Every person with an account gets the Caegis weekly until they unsubscribe. Noth
 administrator switches it on in `/admin`, where they can also add a note and a subject to the next issue,
 skip a week, preview it and send themselves a test.
 
+- **Switch on for the first customer:** while it is off, the administrator can ask for it to switch itself
+  on when the first customer signs up (`newsletter_state.auto_after`). The maintenance loop then turns it
+  on for the first owner of an account created after that moment who is not an administrator, an
+  owner-notification address or a +tag / Gmail-dot variant of one, and not on a pilot plan. The owners get
+  an email naming the customer and the first issue's time. A send time that has already passed that week is
+  skipped, so the first issue is the next one ahead.
+
 - **Content:** the articles published on caegis.club in the seven days up to the send date, read from the
   site's `/blog/feed.json` (built by caegis-site `build.py`). Readers get the articles for their workspace's
   audience markets (India: `/in/blog`; US or UK: `/blog`; none set: both), at most eight, with a link to the

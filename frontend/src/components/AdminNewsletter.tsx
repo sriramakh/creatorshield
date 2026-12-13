@@ -94,7 +94,32 @@ export function AdminNewsletter() {
             </div>
           </dl>
           {!data.enabled && (
-            <Callout tone="info">Off: nothing is sent. Send yourself a test first, then switch it on. {data.changed_by && `Last changed by ${data.changed_by}.`}</Callout>
+            <>
+              <div className="flex items-center justify-between gap-4 rounded-[8px] border border-line px-3 py-2.5 text-[13px]">
+                <span>
+                  <span className="font-medium text-ink">Switch on when the first customer signs up</span>
+                  <span className="mt-0.5 block text-ink-3">
+                    {data.auto_after
+                      ? `Waiting: the first account created after ${when(data.auto_after, tz)}, other than your own or a pilot, turns it on. You get an email when it does.`
+                      : "The newsletter stays off until you switch it on."}
+                  </span>
+                </span>
+                <Switch
+                  label="Switch on when the first customer signs up"
+                  checked={data.auto_after !== null}
+                  disabled={busy === "auto"}
+                  onCheckedChange={(v) =>
+                    void run("auto", () => api.adminNewsletterSwitch(false, v), v ? "It will switch on for the first customer" : "It stays off")
+                  }
+                />
+              </div>
+              <Callout tone="info">
+                Off: nothing is sent. Send yourself a test first, then switch it on. {data.changed_by && `Last changed by ${data.changed_by}.`}
+              </Callout>
+            </>
+          )}
+          {data.enabled && data.changed_by.startsWith("automatic") && data.changed_at && (
+            <Callout tone="info">Switched itself on {when(data.changed_at, tz)}, when the first customer signed up.</Callout>
           )}
           {!data.email_configured && <Callout tone="warning">Email sending isn’t configured on this server, so nothing can go out.</Callout>}
           {!data.postal_address && (

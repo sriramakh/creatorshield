@@ -331,6 +331,48 @@ def test_people_switch_it_off_and_on_in_settings(app_client: TestClient) -> None
         assert user is not None and user.newsletter is False and user.newsletter_changed_at
 
 
+def test_it_switches_itself_on_when_the_first_customer_signs_up(sent: list[Email]) -> None:
+    customer("early@example.com")  # signed up before the owner asked: doesn't count
+    with system_session() as db:
+        db.add(
+            User(
+                email="founder@gmail.com",
+                workspace_id=DEFAULT_WORKSPACE_ID,
+                role="owner",
+                is_admin=True,
+            )
+        )
+        newsletter.state(db).auto_after = datetime.now(UTC)
+        db.commit()
+    # Caegis's own test accounts and pilots don't count either.
+    customer("owner+trial@caegis.club")
+    customer("Fo.under+test@googlemail.com")
+    customer("pilot@example.com", plan="pilot")
+    sunday = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
+    assert run_newsletter(sunday) == 0 and sent == []
+    with system_session() as db:
+        assert newsletter.state(db).enabled is False
+
+    customer("maya@example.com")
+    assert run_newsletter(sunday + timedelta(minutes=15)) == 0  # on, but nothing due yet
+    with system_session() as db:
+        switch = newsletter.state(db)
+        assert switch.enabled is True and switch.auto_after is None
+        assert switch.changed_by == newsletter.AUTO_BY
+    [report] = sent
+    assert report.to == "owner@caegis.club" and report.subject.endswith("newsletter switched on")
+    assert "maya@example.com" in report.text
+    assert "Monday 14 December 2026, 09:00 (Asia/Kolkata)" in report.text
+    # Last Monday's issue, already past, is never sent late to the new customer.
+    assert issue(MONDAY - timedelta(days=7)).status == "skipped"
+
+    assert run_newsletter(SEND + timedelta(minutes=10)) > 0
+    assert "maya@example.com" in {m.to for m in newsletters(sent)}
+    customer("second@example.com")
+    run_newsletter(SEND + timedelta(minutes=30))
+    assert [m for m in sent if m.subject.endswith("newsletter switched on")] == [report]
+
+
 # ------------------------------------------------------------------------------- admin
 
 
@@ -378,8 +420,21 @@ def test_admin_switches_it_on_writes_a_note_previews_and_tests(
     assert [m.subject for m in sent] == ["[Test] Big week"]
     assert token_of(sent[0]) != "preview"
 
+    arm = app_client.put(
+        "/api/admin/newsletter", json={"enabled": False, "auto": True}, headers={"Origin": ORIGIN}
+    )
+    assert arm.json()["enabled"] is False and arm.json()["auto_after"]
+    assert app_client.get("/api/admin/newsletter").json()["auto_after"] == arm.json()["auto_after"]
+    disarm = app_client.put(
+        "/api/admin/newsletter", json={"enabled": False, "auto": False}, headers={"Origin": ORIGIN}
+    )
+    assert disarm.json()["auto_after"] is None
+    app_client.put(
+        "/api/admin/newsletter", json={"enabled": False, "auto": True}, headers={"Origin": ORIGIN}
+    )
+
     on = app_client.put("/api/admin/newsletter", json={"enabled": True}, headers={"Origin": ORIGIN})
-    assert on.status_code == 200 and on.json() == {"enabled": True}
+    assert on.status_code == 200 and on.json() == {"enabled": True, "auto_after": None}
     skip = app_client.put(
         "/api/admin/newsletter/upcoming", json={"skip": True}, headers={"Origin": ORIGIN}
     )

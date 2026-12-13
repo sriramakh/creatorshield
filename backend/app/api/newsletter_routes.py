@@ -10,7 +10,7 @@ on/off switch, the coming issue's note and subject, a preview and a test send.
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -46,7 +46,7 @@ WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", 
 
 
 def _iso(value: datetime | None) -> str | None:
-    return value.isoformat() if value else None
+    return value.astimezone(UTC).isoformat() if value else None
 
 
 # ------------------------------------------------------------------------------- the email link
@@ -171,6 +171,7 @@ def admin_newsletter(request: Request) -> dict[str, Any]:
             "enabled": switch.enabled,
             "changed_at": _iso(switch.changed_at),
             "changed_by": switch.changed_by,
+            "auto_after": _iso(switch.auto_after),
             "schedule": {
                 "weekday": WEEKDAYS[settings.newsletter_weekday],
                 "hour": settings.newsletter_hour,
@@ -200,19 +201,26 @@ def admin_newsletter(request: Request) -> dict[str, Any]:
 
 class SwitchChange(BaseModel):
     enabled: bool
+    # While off: True = switch on by itself when the first customer signs up from now on.
+    auto: bool | None = None
 
 
 @admin_router.put("/newsletter")
 def admin_switch_newsletter(body: SwitchChange, request: Request) -> dict[str, Any]:
     identity = require_admin(request)
+    now = utcnow()
     with system_session() as db:
         switch = state(db)
         if switch.enabled != body.enabled:
             switch.enabled = body.enabled
-            switch.changed_at = utcnow()
+            switch.changed_at = now
             switch.changed_by = identity.email[:254]
+        if body.enabled or body.auto is False:
+            switch.auto_after = None
+        elif body.auto and switch.auto_after is None:
+            switch.auto_after = now
         db.commit()
-        return {"enabled": switch.enabled}
+        return {"enabled": switch.enabled, "auto_after": _iso(switch.auto_after)}
 
 
 class UpcomingChange(BaseModel):

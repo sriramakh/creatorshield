@@ -701,6 +701,9 @@ class NewsletterState(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     changed_by: Mapped[str] = mapped_column(String(254), default="")
+    # While set (and the switch is off), the newsletter switches itself on once a customer account
+    # is created after this moment (app/newsletter.py: auto_switch_on).
+    auto_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class NewsletterIssue(Base):

@@ -2,7 +2,8 @@
 
 Everyone who signs up gets it until they unsubscribe: from the link in every issue (which also
 works as one-click unsubscribe in Gmail and Apple Mail, RFC 8058) or in Settings. Nothing is sent
-until an administrator switches the newsletter on in the admin page.
+until an administrator switches the newsletter on in the admin page, or until the first customer
+signs up after the administrator asked for that (``NewsletterState.auto_after``).
 
 Each week has one issue (``NewsletterIssue.week`` is its send date in ``newsletter_timezone``).
 It collects the articles published on the website in the seven days up to its send date, read from
@@ -53,6 +54,8 @@ FEED_TIMEOUT = httpx.Timeout(10.0, connect=5.0)
 MARKET_OF_AUDIENCE = {"IN": "in", "US": "global", "UK": "global"}
 # At most this many articles in one email; the rest are a link to the blog.
 MAX_ARTICLES = 8
+# NewsletterState.changed_by when the switch turned itself on for the first customer.
+AUTO_BY = "automatic: first customer signed up"
 
 
 def utcnow() -> datetime:
@@ -515,6 +518,72 @@ def _send_batch(issue_id: uuid.UUID, settings: Settings) -> tuple[int, bool]:
     return attempted, len(targets) < settings.newsletter_batch
 
 
+def _base_address(email: str) -> str:
+    """The mailbox an address delivers to: no +tag, and no dots for Gmail."""
+    local, _, domain = email.strip().lower().partition("@")
+    local = local.split("+", 1)[0]
+    if domain in ("gmail.com", "googlemail.com"):
+        local, domain = local.replace(".", ""), "gmail.com"
+    return f"{local}@{domain}"
+
+
+def first_customer(db: Session, since: datetime, settings: Settings) -> User | None:
+    """The first customer account created after ``since``.
+
+    A customer is the owner of a new account who is not one of Caegis's own people: not an
+    administrator, not an owner-notification address, and not a +tag or Gmail-dot variant of
+    either (the usual way to make a test account). Pilot accounts don't count.
+    """
+    internal = {_base_address(e) for e in settings.owner_notify_emails if e.strip()}
+    internal |= {
+        _base_address(e) for e in db.scalars(select(User.email).where(User.is_admin.is_(True)))
+    }
+    candidates = db.scalars(
+        select(User)
+        .join(Workspace, Workspace.id == User.workspace_id)
+        .where(
+            User.created_at > since,
+            User.role == "owner",
+            User.is_admin.is_(False),
+            User.active.is_(True),
+            Workspace.plan != "pilot",
+        )
+        .order_by(User.created_at)
+    ).all()
+    return next((u for u in candidates if _base_address(u.email) not in internal), None)
+
+
+def auto_switch_on(db: Session, now: datetime, settings: Settings) -> User | None:
+    """Switch the newsletter on if it is waiting for the first customer and one has signed up.
+
+    Returns that customer when the switch turned on on this call.
+    """
+    switch = state(db)
+    if switch.enabled or switch.auto_after is None:
+        return None
+    customer = first_customer(db, switch.auto_after, settings)
+    if customer is None:
+        return None
+    switch.enabled = True
+    switch.changed_at = now
+    switch.changed_by = AUTO_BY
+    switch.auto_after = None
+    # The first issue is the next one ahead: one whose send time has already passed is not sent
+    # late to someone who signed up minutes ago.
+    missed = issue_for(db, due_week(now, settings))
+    if missed.status == "draft":
+        missed.status = "skipped"
+        missed.detail = "The newsletter was off at its send time."
+        missed.finished_at = now
+    log.info("newsletter: switched on for the first customer")
+    return customer
+
+
+def _local(at: datetime, settings: Settings) -> str:
+    local = at.astimezone(_zone(settings))
+    return f"{local:%A %d %B %Y, %H:%M} ({settings.newsletter_timezone})"
+
+
 def run_newsletter(now: datetime | None = None, settings: Settings | None = None) -> int:
     """From the maintenance loop: start this week's issue when it is due and send a batch.
 
@@ -523,9 +592,26 @@ def run_newsletter(now: datetime | None = None, settings: Settings | None = None
     settings = settings or get_settings()
     now = now or utcnow()
     with system_session() as db:
-        if not state(db).enabled:
-            db.commit()
-            return 0
+        customer = auto_switch_on(db, now, settings)
+        report = None
+        if customer is not None:
+            first_issue = send_time(next_week(now, settings), settings)
+            report = (
+                f"{customer.email} signed up on {_local(customer.created_at, settings)}: the first "
+                f"customer since you asked for the newsletter to start then. The weekly newsletter "
+                f"is now on. The first issue goes out {_local(first_issue, settings)}, to everyone "
+                f"subscribed. You can preview it, edit it or switch the newsletter off again in "
+                f"Admin, under Newsletter."
+            )
+        enabled = state(db).enabled
+        db.commit()
+    if report:
+        send_all(
+            owner_emails("Weekly newsletter switched on", report, "newsletter_report", settings)
+        )
+    if not enabled:
+        return 0
+    with system_session() as db:
         issue = issue_for(db, due_week(now, settings))
         if issue.status == "draft":
             _start(db, issue, now, settings)
