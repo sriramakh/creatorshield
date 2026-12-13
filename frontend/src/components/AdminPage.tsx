@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, errorMessage, type AdminAccount, type AdminActivity } from "@/lib/api";
 import { shortDate, useAccount } from "@/lib/account";
+import { AdminNewsletter } from "./AdminNewsletter";
 import { AdminPartners } from "./AdminPartners";
 import { PageContainer } from "./shell/AppShell";
 import { Badge, Button, Callout, Checkbox, DataTable, ErrorNotice, Field, Input, PageHeader, Section, useToast, type Column } from "./ui";
@@ -200,6 +201,11 @@ export function AdminPage() {
         <div className="pt-2">
           <h2 className="mb-3 text-lg font-semibold text-ink">Caegis Club partners</h2>
           <AdminPartners />
+        </div>
+
+        <div className="pt-2">
+          <h2 className="mb-3 text-lg font-semibold text-ink">Newsletter</h2>
+          <AdminNewsletter />
         </div>
 
         <Section title="Recent payments" description="Razorpay webhook deliveries and what each one did.">

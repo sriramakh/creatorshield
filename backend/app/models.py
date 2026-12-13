@@ -393,6 +393,13 @@ class User(Base):
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Weekly newsletter: on for every account until the person unsubscribes (app/newsletter.py).
+    newsletter: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    newsletter_changed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Random value in the newsletter's unsubscribe link; made when the first issue is sent.
+    newsletter_token: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
 
 
 class AuthSession(Base):
@@ -680,3 +687,57 @@ class PartnerStatement(Base):
     owner_reminded_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+
+# ------------------------------------------------------------------------------ newsletter
+
+
+class NewsletterState(Base):
+    """One row: whether the weekly newsletter is switched on (an administrator decides)."""
+
+    __tablename__ = "newsletter_state"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    changed_by: Mapped[str] = mapped_column(String(254), default="")
+
+
+class NewsletterIssue(Base):
+    """One week's newsletter. ``week`` is its send date in the newsletter's time zone.
+
+    draft: waiting for its send time (the administrator may add a note or a subject);
+    sending: going out, a batch per maintenance pass; sent: everyone got it; skipped: not sent
+    (no new articles, or an administrator skipped it).
+    """
+
+    __tablename__ = "newsletter_issues"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    week: Mapped[date] = mapped_column(Date, unique=True)
+    status: Mapped[str] = mapped_column(String(16), default="draft")
+    subject: Mapped[str] = mapped_column(String(200), default="")
+    note: Mapped[str] = mapped_column(Text, default="")
+    # The articles, fixed when sending starts so every reader gets the same issue.
+    posts: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    detail: Mapped[str] = mapped_column(String(300), default="")
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sent_count: Mapped[int] = mapped_column(Integer, default=0)
+    failed_count: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class NewsletterDelivery(Base):
+    """One person's copy of an issue, so a restart never sends it to them twice."""
+
+    __tablename__ = "newsletter_deliveries"
+
+    issue_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("newsletter_issues.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    status: Mapped[str] = mapped_column(String(16))  # sent | failed | no_articles

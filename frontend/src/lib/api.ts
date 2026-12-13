@@ -694,12 +694,13 @@ let authRequired = false;
 
 /**
  * /login?next=<this page>, unless we are already on a sign-in page. The partner portal (/partner)
- * has its own sign-in, so a creator-side 401 there (such as /api/config) must not leave it.
+ * has its own sign-in, so a creator-side 401 there (such as /api/config) must not leave it. Nor must the
+ * newsletter's unsubscribe page (/newsletter/unsubscribe), which works without signing in.
  */
 export function redirectToLogin() {
   if (typeof window === "undefined") return;
   const { pathname, search } = window.location;
-  if (pathname.startsWith("/login") || pathname === "/partner" || pathname.startsWith("/partner/")) return;
+  if (pathname.startsWith("/login") || pathname === "/partner" || pathname.startsWith("/partner/") || pathname.startsWith("/newsletter/")) return;
   // A full page load (the login page lives outside the app shell).
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination
   window.location.href = `/login?next=${encodeURIComponent(pathname + search)}`;
@@ -905,6 +906,59 @@ export const PLAN_LABELS: Record<string, string> = {
   creator_month_pass: "Creator · one month",
 };
 
+// ---------------------------------------------------------------------------- newsletter
+
+export interface NewsletterLink {
+  email: string;
+  subscribed: boolean;
+}
+
+export interface NewsletterArticle {
+  url: string;
+  title: string;
+  summary: string;
+  published: string;
+  market: "in" | "global";
+  kicker: string;
+}
+
+export interface NewsletterIssueRow {
+  week: string;
+  status: "draft" | "sending" | "sent" | "skipped";
+  subject: string;
+  articles: number;
+  sent: number;
+  failed: number;
+  detail: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface AdminNewsletter {
+  enabled: boolean;
+  changed_at: string | null;
+  changed_by: string;
+  schedule: { weekday: string; hour: number; timezone: string };
+  postal_address: string;
+  email_configured: boolean;
+  subscribed: number;
+  unsubscribed: number;
+  upcoming: {
+    week: string;
+    send_at: string;
+    status: NewsletterIssueRow["status"];
+    subject: string;
+    default_subject: string;
+    note: string;
+    detail: string;
+    sent: number;
+    articles: NewsletterArticle[];
+    preview_subject: string;
+    preview_html: string | null;
+  };
+  issues: NewsletterIssueRow[];
+}
+
 export const api = {
   authOptions: () => request<AuthOptions>("/api/auth/options"),
   me: (signal?: AbortSignal) => request<Me>("/api/auth/me", { signal }),
@@ -927,6 +981,16 @@ export const api = {
     request<{ id: string }>(`/api/admin/accounts/${enc(id)}`, json(body, "PATCH")),
   adminActivity: () => request<AdminActivity>("/api/admin/activity"),
   adminSendLink: (id: string) => request<{ sent: number }>(`/api/admin/accounts/${enc(id)}/send-link`, { method: "POST" }),
+  adminNewsletter: () => request<AdminNewsletter>("/api/admin/newsletter"),
+  adminNewsletterSwitch: (enabled: boolean) => request<{ enabled: boolean }>("/api/admin/newsletter", json({ enabled }, "PUT")),
+  adminNewsletterUpcoming: (body: { subject: string; note: string; skip: boolean }) =>
+    request<NewsletterIssueRow>("/api/admin/newsletter/upcoming", json(body, "PUT")),
+  adminNewsletterTest: () => request<{ sent_to: string; articles: number }>("/api/admin/newsletter/test", { method: "POST" }),
+  myNewsletter: () => request<NewsletterLink>("/api/account/newsletter"),
+  setMyNewsletter: (subscribed: boolean) => request<NewsletterLink>("/api/account/newsletter", json({ subscribed }, "PUT")),
+  newsletterLink: (token: string) => request<NewsletterLink>(`/api/newsletter/status?t=${enc(token)}`),
+  newsletterUnsubscribe: (token: string) => request<NewsletterLink>(`/api/newsletter/unsubscribe?t=${enc(token)}`, { method: "POST" }),
+  newsletterResubscribe: (token: string) => request<NewsletterLink>(`/api/newsletter/subscribe?t=${enc(token)}`, { method: "POST" }),
   settings: () => request<WorkspaceSettings>("/api/settings"),
   updateSettings: (patch: Partial<WorkspaceSettings>) => request<WorkspaceSettings>("/api/settings", json(patch, "PUT")),
   briefs: () => request<Brief[]>("/api/briefs"),

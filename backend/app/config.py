@@ -60,6 +60,20 @@ class Settings(BaseSettings):
     resend_api_url: str = "https://api.resend.com/emails"
     email_from: str = "Caegis <hello@caegis.club>"
     email_reply_to: str = "hello@caegis.club"
+    # Weekly newsletter (app/newsletter.py): the week's caegis.club articles for every signed-up
+    # user who has not unsubscribed. It sends only once an administrator switches it on in the
+    # admin page. Sent on this weekday (0 = Monday) after this hour, in newsletter_timezone.
+    newsletter_weekday: int = Field(default=0, ge=0, le=6)
+    newsletter_hour: int = Field(default=9, ge=0, le=23)
+    newsletter_timezone: str = "Asia/Kolkata"
+    # The articles come from the website's feed (default: {site_url}/blog/feed.json).
+    newsletter_feed_url: str | None = None
+    # A postal address for the footer (US CAN-SPAM asks commercial email to carry one).
+    newsletter_postal_address: str = ""
+    # At most this many newsletters per maintenance pass (the rest go out on the next pass),
+    # spaced to stay under the email provider's rate limit.
+    newsletter_batch: int = 200
+    newsletter_send_interval_seconds: float = 0.6
     # Razorpay: webhook signing secret (set in Dashboard > Webhooks) and what each plan buys.
     razorpay_webhook_secret: SecretStr | None = None
     razorpay_plans: dict[str, dict[str, str | int]] = {

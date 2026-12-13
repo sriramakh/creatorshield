@@ -1,4 +1,4 @@
-"""Transactional email: sign-in links, welcome after payment, usage and billing alerts.
+"""Email: sign-in links, welcome after payment, usage and billing alerts, the weekly newsletter.
 
 Sent through Resend (EMAIL_PROVIDER=resend, RESEND_API_KEY). With no provider configured, emails are
 logged as "skipped" (development). Every attempt is recorded in ``email_log`` without its body,
@@ -30,6 +30,10 @@ class Email:
     kind: str
     action_url: str | None = None
     action_label: str | None = None
+    # A complete HTML body (the newsletter); otherwise one is made from ``text``.
+    html: str | None = None
+    # Extra headers, such as List-Unsubscribe.
+    headers: tuple[tuple[str, str], ...] = ()
 
 
 def _html(message: Email) -> str:
@@ -93,7 +97,8 @@ def send(message: Email, settings: Settings | None = None) -> bool:
                 "reply_to": settings.email_reply_to,
                 "subject": message.subject,
                 "text": text,
-                "html": _html(message),
+                "html": message.html or _html(message),
+                **({"headers": dict(message.headers)} if message.headers else {}),
             },
             timeout=httpx.Timeout(15.0, connect=5.0),
         )

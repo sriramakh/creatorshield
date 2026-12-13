@@ -311,6 +311,12 @@ def run_maintenance(now: datetime | None = None) -> dict[str, int] | None:
             except Exception:
                 log.exception("partner maintenance failed")
             try:
+                from app.newsletter import run_newsletter
+
+                result["newsletters"] = run_newsletter(now)
+            except Exception:
+                log.exception("newsletter run failed")
+            try:
                 from app.capacity import check_capacity
 
                 result["capacity_alerts"] = len(check_capacity(now))

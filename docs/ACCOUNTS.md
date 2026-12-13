@@ -81,3 +81,26 @@ reason, before the upload is stored. The app shows the meter in the sidebar and 
 access end and last sign-in; suspend (signs them out), reactivate, extend by 30 days; create a
 complimentary or invoiced account (optionally emailing a sign-in link); recent webhook deliveries and
 emails (metadata only).
+
+## Weekly newsletter (`app/newsletter.py`, `app/api/newsletter_routes.py`)
+
+Every person with an account gets the Caegis weekly until they unsubscribe. Nothing is sent until an
+administrator switches it on in `/admin`, where they can also add a note and a subject to the next issue,
+skip a week, preview it and send themselves a test.
+
+- **Content:** the articles published on caegis.club in the seven days up to the send date, read from the
+  site's `/blog/feed.json` (built by caegis-site `build.py`). Readers get the articles for their workspace's
+  audience markets (India: `/in/blog`; US or UK: `/blog`; none set: both), at most eight, with a link to the
+  rest. Someone with no article for their markets that week is skipped unless the issue has a note.
+- **Schedule:** `NEWSLETTER_WEEKDAY` / `NEWSLETTER_HOUR` / `NEWSLETTER_TIMEZONE` (default Monday 9:00 India
+  time). The maintenance loop starts the issue within 15 minutes of that time and sends `NEWSLETTER_BATCH`
+  emails per pass. A delivery row is written before each email, so nobody gets an issue twice. An issue
+  that hasn't started within a day of its send time is skipped, not sent late. A week with no new
+  articles and no note is skipped. The owner is emailed a count when an issue finishes.
+- **Unsubscribing:** every issue has an unsubscribe link (`/newsletter/unsubscribe?t=…`, no sign-in; the
+  random token in `users.newsletter_token` says who it is) and the `List-Unsubscribe` and
+  `List-Unsubscribe-Post` headers, so Gmail and Apple Mail show their own one-click button (RFC 8058).
+  That one-click request comes from the mail provider, so `POST /api/newsletter/unsubscribe` accepts
+  any origin. People can also switch it off and on in Settings → Email. Sign-in, account and payment
+  emails are not affected.
+- **Host Caddy:** `/newsletter/*` and `/api/newsletter/*` are exempt from `forward_auth`.

@@ -7,6 +7,7 @@ import { api, errorMessage, type Health, type Language, type WorkspaceSettings }
 import { setTheme, useThemeChoice, type ThemeChoice } from "@/lib/theme";
 import { useWorkspace } from "@/lib/workspace";
 import { MarketPicker } from "./creator/MarketPicker";
+import { NewsletterSetting } from "./NewsletterSetting";
 import { MODE_OPTIONS } from "./OnboardingDialog";
 import { PageContainer } from "./shell/AppShell";
 import { Badge, Button, Callout, ErrorNotice, Field, Input, PageHeader, RadioCards, Section, SegmentedControl, Select, Skeleton, useToast } from "./ui";
@@ -134,6 +135,8 @@ export function SettingsPage() {
           </div>
         )}
       </Section>
+
+      <NewsletterSetting />
 
       <Section title="Appearance">
         <div className="space-y-1.5">

@@ -18,6 +18,9 @@ from app.api.billing import router as billing_router
 from app.api.chat_routes import router as chat_router
 from app.api.connections import router as connections_router
 from app.api.creator import router as creator_router
+from app.api.newsletter_routes import account_router as newsletter_account_router
+from app.api.newsletter_routes import admin_router as newsletter_admin_router
+from app.api.newsletter_routes import router as newsletter_router
 from app.api.partner_routes import admin_router as partner_admin_router
 from app.api.partner_routes import router as partner_router
 from app.api.provenance import router as provenance_router
@@ -205,6 +208,9 @@ def create_app() -> FastAPI:
     app.include_router(chat_router)
     app.include_router(connections_router)
     app.include_router(creator_router)
+    app.include_router(newsletter_router)
+    app.include_router(newsletter_account_router)
+    app.include_router(newsletter_admin_router)
     app.include_router(partner_router)
     app.include_router(partner_admin_router)
     app.include_router(provenance_router)

@@ -208,15 +208,19 @@ def session_cookie_name(settings) -> str:  # type: ignore[no-untyped-def]
 
 
 # Routes that work without signing in. Sign-in endpoints check the request origin themselves; the
-# billing webhook is verified by its signature. The partner portal checks its own session.
-_PUBLIC_PREFIXES = ("/api/auth/", "/api/partners/")
+# billing webhook is verified by its signature. The partner portal checks its own session. The
+# newsletter's unsubscribe link carries a random token.
+_PUBLIC_PREFIXES = ("/api/auth/", "/api/partners/", "/api/newsletter/")
 _WEBHOOK_PATHS = frozenset({"/api/billing/razorpay/webhook", "/api/billing/paddle/webhook"})
+# POSTs that come from other origins: webhooks, and the one-click unsubscribe that mail apps send
+# (RFC 8058). The token in the URL is what authorises it, so a cross-site request gains nothing.
+_ANY_ORIGIN_POSTS = _WEBHOOK_PATHS | {"/api/newsletter/unsubscribe"}
 
 
 def _is_public(path: str, method: str) -> bool:
     if path in PUBLIC_PATHS and method in {"GET", "HEAD"}:
         return True
-    if path in _WEBHOOK_PATHS and method == "POST":
+    if path in _ANY_ORIGIN_POSTS and method == "POST":
         return True
     return path.startswith(_PUBLIC_PREFIXES)
 
@@ -319,7 +323,7 @@ def install_auth(app, settings):  # type: ignore[no-untyped-def]
         request.state.identity = identity
         request.state.workspace_id = identity.workspace_id if identity else None
         if _is_public(path, method):
-            unsafe = method not in {"GET", "HEAD", "OPTIONS"} and path not in _WEBHOOK_PATHS
+            unsafe = method not in {"GET", "HEAD", "OPTIONS"} and path not in _ANY_ORIGIN_POSTS
             if unsafe and required and not same_origin(request, origin):
                 return JSONResponse(
                     {"detail": "Request origin is not allowed."},
