@@ -771,7 +771,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     res = await fetch(`${API_URL}${path}`, { cache: "no-store", credentials: "include", ...init });
   } catch (e) {
     if (isAbortError(e)) throw e;
-    throw new ApiError("Cannot reach the CreatorShield API. Check your connection and that the backend is running.", 0);
+    throw new ApiError("Cannot reach Caegis. Check your connection and that the backend is running.", 0);
   }
   if (!res.ok) {
     let body: unknown = null;
@@ -1144,7 +1144,7 @@ function postForm<T>(
         reject(failure(xhr.status, `Upload failed (${xhr.status})`, body, xhr.getResponseHeader("Retry-After")));
       }
     };
-    xhr.onerror = () => reject(new ApiError("Cannot reach the CreatorShield API. Check your connection and try again.", 0));
+    xhr.onerror = () => reject(new ApiError("Cannot reach Caegis. Check your connection and try again.", 0));
     xhr.send(form);
   });
 }

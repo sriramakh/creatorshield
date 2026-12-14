@@ -167,7 +167,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     _ensure_default_workspace()
     kb = get_kb(str(settings.policy_kb_path))  # fail fast on an invalid KB
     log.info(
-        "CreatorShield API starting: env=%s provider=%s kb=%s (%d rules)",
+        "Caegis API starting: env=%s provider=%s kb=%s (%d rules)",
         settings.app_env,
         settings.ai_provider,
         kb.version,
@@ -199,7 +199,7 @@ def create_app() -> FastAPI:
         # Multipart uploads spool here (on the media volume in containers).
         settings.upload_tmp_dir.mkdir(parents=True, exist_ok=True)
         tempfile.tempdir = str(settings.upload_tmp_dir)
-    app = FastAPI(title="CreatorShield AI API", version="0.2.0", lifespan=lifespan)
+    app = FastAPI(title="Caegis API", version="0.2.0", lifespan=lifespan)
     # Inside authentication: unauthenticated requests are refused before any body is read.
     app.add_middleware(RequestBodyLimit)
 

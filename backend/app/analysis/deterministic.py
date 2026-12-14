@@ -542,7 +542,7 @@ def run_deterministic_checks(
             confidence="high",
             title="Platform copyright matching (Content ID, Rights Manager) was not performed",
             explanation=(
-                "CreatorShield does not have access to Content ID or Meta Rights Manager "
+                "Caegis does not have access to Content ID or Meta Rights Manager "
                 "reference databases. Its own checks compare the video with the catalogue "
                 "indexed in this workspace and, when enabled, identify commercial music and "
                 "search the web for matching frames. None of these covers every rights "

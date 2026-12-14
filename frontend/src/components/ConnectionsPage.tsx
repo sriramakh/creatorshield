@@ -264,7 +264,7 @@ function ConnectedRow({ c, onChange }: { c: Connection; onChange: () => void }) 
           if (res?.revoked === false) {
             const where =
               c.platform === "youtube"
-                ? "Remove CreatorShield’s access at myaccount.google.com → Security → Your connections to third-party apps."
+                ? "Remove Caegis’s access at myaccount.google.com → Security → Your connections to third-party apps."
                 : "Remove the app in Instagram → Settings → Apps and websites.";
             toast({
               tone: "error",

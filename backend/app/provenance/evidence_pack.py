@@ -34,8 +34,8 @@ from app.models import Analysis, RightsRecord
 from app.provenance.ledger import normalise
 from app.storage import get_storage
 
-README = """CreatorShield evidence pack
-===========================
+README = """Caegis evidence pack
+====================
 
 report.html          The full pre-publication review.
 manifest.json        File fingerprint (SHA-256), checks that ran, matches found and
@@ -45,7 +45,7 @@ rights/records.json  The rights-ledger entries this pack relies on (active recor
 rights/<id>-proof.*  Proof files you attached to those entries.
 dispute-draft.txt    A starting point for a claim dispute or counter-notification.
 
-The ledger is your own record. CreatorShield does not verify licences with the
+The ledger is your own record. Caegis does not verify licences with the
 other party, and this pack is not legal advice. Platforms decide claims and
 disputes under their own processes and local law. Other clients of this
 workspace are not named in this pack.
@@ -255,7 +255,7 @@ def dispute_draft(
         "",
         f"Video: {title}",
         f"Original file SHA-256: {fp.get('sha256', 'not recorded')}",
-        f"Reviewed: {created:%Y-%m-%d} (CreatorShield analysis {analysis.id})",
+        f"Reviewed: {created:%Y-%m-%d} (Caegis analysis {analysis.id})",
         f"Rights checked against the ledger on: {today.isoformat()}",
         "",
     ]
