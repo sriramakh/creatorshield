@@ -880,6 +880,67 @@ export interface AdminActivity {
   emails: { to: string; kind: string; subject: string; status: string; at: string | null; detail: string }[];
 }
 
+/** What an account did in a period, what it cost us, and what it stores now. */
+export interface UsageTally {
+  reviews: number;
+  questions: number;
+  review_cost_usd: number;
+  question_cost_usd: number;
+  lookup_cost_usd: number;
+  cost_usd: number;
+  cost_per_review_usd: number | null;
+  storage_bytes: number;
+  videos: number;
+}
+
+export interface AccountUsage extends UsageTally {
+  id: string;
+  who: string;
+  name: string;
+  plan: string;
+  plan_label: string;
+  status: string;
+  created_at: string;
+  last_seen_at: string | null;
+  allowance: Usage;
+  /** When the account's oldest stored video is deleted. */
+  next_delete_at: string | null;
+}
+
+export interface UsageActivity {
+  type: "signup" | "review" | "questions";
+  account_id: string;
+  who: string;
+  at: string;
+  count: number;
+  platform: string | null;
+  /** null once the review has been deleted without a stored outcome. */
+  status: string | null;
+  stage: string | null;
+  verdict: ReadinessVerdict | null;
+  duration_seconds: number | null;
+  cost_usd: number | null;
+}
+
+export interface UsageDay {
+  date: string;
+  cost_usd: number;
+  reviews: number;
+  questions: number;
+  signups: number;
+}
+
+export interface AdminUsageReport {
+  generated_at: string;
+  days: number;
+  totals: UsageTally & { accounts: number; signups: number; unpriced_calls: number };
+  by_day: UsageDay[];
+  accounts: AccountUsage[];
+  activity: UsageActivity[];
+  disk: { used_bytes: number; total_bytes: number } | null;
+  retention_hours: number;
+}
+
 export interface NewAccountInput {
   email: string;
   name?: string;
@@ -981,6 +1042,11 @@ export const api = {
   adminCreateAccount: (body: NewAccountInput) => request<{ id: string; email: string }>("/api/admin/accounts", json(body)),
   adminUpdateAccount: (id: string, body: AccountChange) =>
     request<{ id: string }>(`/api/admin/accounts/${enc(id)}`, json(body, "PATCH")),
+  adminUsage: (days: number, account: string, signal?: AbortSignal) =>
+    request<AdminUsageReport>(
+      `/api/admin/usage?days=${days}&tz_offset=${-new Date().getTimezoneOffset()}${account ? `&account=${enc(account)}` : ""}`,
+      { signal },
+    ),
   adminActivity: () => request<AdminActivity>("/api/admin/activity"),
   adminSendLink: (id: string) => request<{ sent: number }>(`/api/admin/accounts/${enc(id)}/send-link`, { method: "POST" }),
   adminNewsletter: () => request<AdminNewsletter>("/api/admin/newsletter"),

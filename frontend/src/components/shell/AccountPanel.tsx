@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { LogOut, ShieldCheck } from "lucide-react";
+import { ChartColumn, LogOut, ShieldCheck } from "lucide-react";
 import { PLAN_LABELS } from "@/lib/api";
 import { shortDate, signOut, useAccount } from "@/lib/account";
 import { cn } from "@/lib/cn";
 import { Button, Callout } from "../ui";
 
 const PRICING_URL = "https://caegis.club/in/pricing";
+const ADMIN_LINK = "inline-flex items-center gap-1 rounded-[6px] px-1.5 py-1 font-medium text-ink-2 hover:bg-surface-3 hover:text-ink";
 
 /** Who is signed in, their plan and this cycle's usage; sign out; admin link. */
 export function AccountPanel({ className }: { className?: string }) {
@@ -53,11 +54,16 @@ export function AccountPanel({ className }: { className?: string }) {
           </div>
         </div>
       )}
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1">
         {me.is_admin && (
-          <Link href="/admin" className="inline-flex items-center gap-1 rounded-[6px] px-1.5 py-1 font-medium text-ink-2 hover:bg-surface-3 hover:text-ink">
-            <ShieldCheck className="size-3.5" aria-hidden /> Accounts
-          </Link>
+          <>
+            <Link href="/admin" className={ADMIN_LINK}>
+              <ShieldCheck className="size-3.5" aria-hidden /> Accounts
+            </Link>
+            <Link href="/admin/usage" className={ADMIN_LINK}>
+              <ChartColumn className="size-3.5" aria-hidden /> Usage
+            </Link>
+          </>
         )}
         <Button size="sm" variant="ghost" leadingIcon={<LogOut />} onClick={() => void signOut()} className="ml-auto">
           Sign out

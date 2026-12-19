@@ -7,6 +7,7 @@ import base64
 import hashlib
 import hmac
 import json
+import shutil
 import time
 import uuid
 from collections.abc import Iterator
@@ -27,10 +28,13 @@ from app.auth import SESSION_COOKIE_SECURE, hash_password
 from app.billing.usage import cycle_window, reserve_review
 from app.config import get_settings
 from app.models import (
+    AiUsage,
     Analysis,
+    AnalysisStat,
     AuthSession,
     BillingEvent,
     BrandBrief,
+    PaidLookup,
     UsageEvent,
     User,
     Workspace,
@@ -711,6 +715,122 @@ def test_admin_page_and_account_controls(app_client: TestClient, outbox: list[Em
         )
     activity = app_client.get("/api/admin/activity").json()
     assert "billing_events" in activity and "emails" in activity
+
+
+def _owner() -> uuid.UUID:
+    with system_session() as db:
+        admin = User(
+            email="owner@caegis.club",
+            workspace_id=DEFAULT_WORKSPACE_ID,
+            role="owner",
+            is_admin=True,
+        )
+        db.add(admin)
+        db.commit()
+        return admin.id
+
+
+def test_admin_usage_reports_activity_cost_and_storage_per_account(
+    app_client: TestClient,
+) -> None:
+    maya, maya_user = customer("maya@example.com", plan="trial", review_limit=3)
+    ravi, _ = customer("ravi@example.com")
+    now = datetime.now(UTC)
+    live, gone = uuid.uuid4(), uuid.uuid4()
+    folder = get_settings().storage_dir / "analyses" / str(live)
+    (folder / "frames").mkdir(parents=True)
+    (folder / "video-work.mp4").write_bytes(b"v" * 3000)
+    (folder / "frames" / "F1.jpg").write_bytes(b"f" * 500)
+    try:
+        with system_session() as db:
+            db.add_all(
+                [
+                    Analysis(
+                        id=live,
+                        workspace_id=maya,
+                        expires_at=now + timedelta(hours=72),
+                        status="completed",
+                        platform="tiktok",
+                        language="en",
+                        caption="private caption",
+                        file_ext=".mp4",
+                        content_type="video/mp4",
+                        size_bytes=9_000_000,  # as uploaded; the disk holds a smaller copy
+                        readiness_verdict="fix_first",
+                        duration_seconds=17.0,
+                    ),
+                    # Maya's second review was deleted by retention: only its outcome is left.
+                    AnalysisStat(
+                        analysis_id=gone,
+                        workspace_id=maya,
+                        created_at=now,
+                        platform="instagram_reels",
+                        verdict="review",
+                    ),
+                    UsageEvent(workspace_id=maya, analysis_id=live, kind="review"),
+                    UsageEvent(workspace_id=maya, analysis_id=gone, kind="review"),
+                    UsageEvent(workspace_id=maya, analysis_id=live, kind="chat"),
+                    UsageEvent(workspace_id=maya, analysis_id=live, kind="chat"),
+                    UsageEvent(workspace_id=ravi, analysis_id=None, kind="review"),
+                    UsageEvent(  # before the period
+                        workspace_id=ravi, kind="review", created_at=now - timedelta(days=40)
+                    ),
+                    AiUsage(
+                        workspace_id=maya, analysis_id=live, kind="review", model="m", cost_usd=0.05
+                    ),
+                    AiUsage(
+                        workspace_id=maya, analysis_id=gone, kind="review", model="m", cost_usd=0.03
+                    ),
+                    AiUsage(
+                        workspace_id=maya, analysis_id=live, kind="chat", model="m", cost_usd=0.001
+                    ),
+                    AiUsage(workspace_id=ravi, kind="review", model="new", cost_usd=None),
+                    PaidLookup(
+                        workspace_id=ravi,
+                        service="music_id",
+                        provider="audd",
+                        est_cost_usd=0.005,
+                        cache_key="k",
+                    ),
+                ]
+            )
+            db.commit()
+
+        sign_in(app_client, maya, maya_user)
+        assert app_client.get("/api/admin/usage").status_code == 403
+        sign_in(app_client, DEFAULT_WORKSPACE_ID, _owner())
+        r = app_client.get("/api/admin/usage", params={"days": 7, "tz_offset": 330})
+        assert r.status_code == 200, r.text
+        assert "private caption" not in r.text
+        data = r.json()
+
+        totals = data["totals"]
+        assert (totals["reviews"], totals["questions"], totals["signups"]) == (3, 2, 3)
+        assert totals["cost_usd"] == pytest.approx(0.086) and totals["unpriced_calls"] == 1
+        assert totals["storage_bytes"] >= 3500 and data["disk"]["total_bytes"] > 0
+        assert len(data["by_day"]) == 7
+        assert data["by_day"][-1]["date"] == (now + timedelta(minutes=330)).date().isoformat()
+        assert data["by_day"][-1]["cost_usd"] == pytest.approx(0.086)
+
+        rows = {a["who"]: a for a in data["accounts"]}
+        m = rows["maya@example.com"]
+        assert (m["reviews"], m["questions"], m["storage_bytes"], m["videos"]) == (2, 2, 3500, 1)
+        assert m["cost_usd"] == pytest.approx(0.081)
+        assert m["cost_per_review_usd"] == pytest.approx(0.04)
+        assert m["allowance"]["used"] == 2 and m["next_delete_at"] and m["last_seen_at"]
+        other = rows["ravi@example.com"]
+        assert other["reviews"] == 1 and other["lookup_cost_usd"] == 0.005
+        assert other["cost_per_review_usd"] is None and other["last_seen_at"] is None
+
+        mine = app_client.get("/api/admin/usage", params={"account": str(maya)}).json()["activity"]
+        assert {a["who"] for a in mine} == {"maya@example.com"}
+        assert sorted(a["type"] for a in mine) == ["questions", "review", "review", "signup"]
+        asked = next(a for a in mine if a["type"] == "questions")
+        assert asked["count"] == 2 and asked["cost_usd"] == 0.001
+        outcome = {a["platform"]: a["verdict"] for a in mine if a["type"] == "review"}
+        assert outcome == {"tiktok": "fix_first", "instagram_reels": "review"}
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 # ------------------------------------------------------------------------------- the worker

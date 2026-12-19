@@ -82,6 +82,11 @@ access end and last sign-in; suspend (signs them out), reactivate, extend by 30 
 complimentary or invoiced account (optionally emailing a sign-in link); recent webhook deliveries and
 emails (metadata only).
 
+`/admin/usage` ("Usage and costs", `GET /api/admin/usage`): for today or the last 7, 30 or 90 days, each
+account's reviews, questions and AI cost, the storage it holds now, cost per day and an activity list. It
+refreshes every 10 seconds. Costs come from `ai_usage` and `paid_lookups`; storage is measured on disk. It
+never returns customers' content (captions, transcripts, findings or chat messages).
+
 ## Weekly newsletter (`app/newsletter.py`, `app/api/newsletter_routes.py`)
 
 Every person with an account gets the Caegis weekly until they unsubscribe. Nothing is sent until an

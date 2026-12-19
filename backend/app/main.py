@@ -25,6 +25,7 @@ from app.api.partner_routes import admin_router as partner_admin_router
 from app.api.partner_routes import router as partner_router
 from app.api.provenance import router as provenance_router
 from app.api.routes import router
+from app.api.usage_routes import router as usage_router
 from app.config import Settings, get_settings
 from app.logging_config import configure_logging
 from app.policies.kb import get_kb
@@ -214,6 +215,7 @@ def create_app() -> FastAPI:
     app.include_router(partner_router)
     app.include_router(partner_admin_router)
     app.include_router(provenance_router)
+    app.include_router(usage_router)
     app.include_router(router)
     from app.auth import install_auth
 

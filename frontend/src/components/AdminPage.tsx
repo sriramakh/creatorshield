@@ -1,12 +1,13 @@
 "use client";
 
+import { ChartColumn } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, errorMessage, type AdminAccount, type AdminActivity } from "@/lib/api";
 import { shortDate, useAccount } from "@/lib/account";
 import { AdminNewsletter } from "./AdminNewsletter";
 import { AdminPartners } from "./AdminPartners";
 import { PageContainer } from "./shell/AppShell";
-import { Badge, Button, Callout, Checkbox, DataTable, ErrorNotice, Field, Input, PageHeader, Section, useToast, type Column } from "./ui";
+import { Badge, Button, ButtonLink, Callout, Checkbox, DataTable, ErrorNotice, Field, Input, PageHeader, Section, useToast, type Column } from "./ui";
 
 const STATUS_TONE: Record<string, "success" | "medium" | "critical" | "neutral"> = {
   active: "success",
@@ -155,7 +156,15 @@ export function AdminPage() {
 
   return (
     <PageContainer>
-      <PageHeader title="Accounts" description="Every workspace, its plan and usage. Payments create and renew accounts automatically." />
+      <PageHeader
+        title="Accounts"
+        description="Every workspace, its plan and usage. Payments create and renew accounts automatically."
+        actions={
+          <ButtonLink href="/admin/usage" size="sm" variant="secondary" leadingIcon={<ChartColumn />}>
+            Usage and costs
+          </ButtonLink>
+        }
+      />
       {error && <ErrorNotice title="Accounts didn't load" message={error} onRetry={load} />}
       <div className="space-y-6">
         <DataTable
