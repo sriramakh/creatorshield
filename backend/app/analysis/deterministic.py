@@ -113,6 +113,8 @@ _PROMO_PATTERNS = [
     r"\bsponsored\s+by\b",
     r"\bin\s+partnership\s+with\b",
     r"\bgifted\s+by\b",
+    # A free product is a benefit to disclose even with no code: "thanks for the PR box".
+    market_disclosure.PR_GIFT,
     r"\bswipe\s+up\b",
     r"\bshop\s+now\b",
     r"कोड",
@@ -303,7 +305,7 @@ def run_deterministic_checks(
                 title="Promotional language without a visible sponsorship disclosure",
                 explanation=(
                     "The caption, speech or on-screen text contains promotion signals (discount "
-                    "codes or offers), or a commercial relationship was declared. "
+                    "codes, offers or free products), or a commercial relationship was declared. "
                     "No sufficiently associated opening-caption disclosure such as "
                     "#ad or 'sponsored' was detected. Video or spoken wording alone "
                     "does not resolve this check. If you received payment, "

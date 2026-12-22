@@ -143,6 +143,22 @@ class Pack:
         return self.youtube if family == "youtube" else self.instagram
 
 
+# "guarantees 20% returns", "I guarantee 3x profit". Retail returns ("we guarantee free
+# returns", "guaranteed 50% off returns") carry no rate next to the word, so they do not match.
+_GUARANTEE_WORD = r"\bguarant(?:ee[sd]?|eeing)\b"
+_RATE = r"\d+(?:\.\d+)?\s*(?:%|percent\b|per\s+cent\b|x\b)"
+_YIELD = r"(?:returns?|profits?|roi|gains?|yields?|income)\b"
+_RATE_OF_RETURN = _RATE + r"\s*(?!off\b)(?:\w+\s+){0,2}?(?<!off )" + _YIELD
+# "Nobody can guarantee 20% returns" and "avoid anyone who guarantees..." warn people off.
+# Only wording tied to the guarantee counts: "not a scam, guaranteed 20% returns" still flags.
+_NO_GUARANTEE = (
+    r"\b(?:can't|cannot|don't|doesn't|won't|never|not|isn't|aren't)\s+(?:\w+\s+)?guarant|"
+    r"\b(?:nobody|no[\s-]one)\s+(?:\w+\s+){0,2}guarant|"
+    r"\b(?:anyone|anybody|someone|somebody|people|accounts?|videos?)\s+(?:who|that)\s+"
+    r"(?:\w+\s+)?guarant"
+)
+
+
 def _s(
     pattern: str,
     severity: SeverityName,
@@ -663,6 +679,24 @@ PACKS: tuple[Pack, ...] = (
         instagram=("META-CS-COMMERCIAL", "META-CS-SPAM"),
         signals=(
             _s(r"\bguaranteed\s+(?:returns?|profits?|income|roi)\b", "high"),
+            _s(
+                _GUARANTEE_WORD + r"[^.!?\n]{0,40}?" + _RATE_OF_RETURN,
+                "high",
+                context=_NO_GUARANTEE,
+            ),
+            _s(
+                _RATE_OF_RETURN + r"[^.!?\n]{0,30}?\bguaranteed\b",
+                "high",
+                context=_NO_GUARANTEE,
+            ),
+            # "guaranteed to earn $500 a day"
+            _s(
+                _GUARANTEE_WORD
+                + r"[^.!?\n]{0,20}?\b(?:earn|make)\s+(?:[$€£₹]\s?\d|\d[\d,.]*\s*k?\s+"
+                r"(?:a|per|every)\s+(?:day|week|month)\b)",
+                "high",
+                context=_NO_GUARANTEE,
+            ),
             _s(
                 r"\brisk[\s-]?free\s+(?:returns?|invest(?:ment|ing)?|profits?|income)\b",
                 "high",

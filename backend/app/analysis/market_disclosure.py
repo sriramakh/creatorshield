@@ -25,12 +25,20 @@ from app.markets import MARKETS
 # Labels that every supported regulator describes as clear.
 UNIVERSAL_LABEL = "Ad"
 
+# A product sent for free: "PR box", "PR package". Not a "PR box jump" (a gym record), and
+# not a denial ("this is not a PR box").
+PR_GIFT = (
+    r"(?<!not a )(?<!isn't a )(?<!wasn't a )(?<!no )(?<!not )\bpr\s+"
+    r"(?:box(?:es)?|packages?|parcels?|mailers?|hauls?|gifts?|unboxing)\b(?!\s+jumps?\b)"
+)
+
 # Wording some creators use as a disclosure that no supported regulator lists as clear.
 _WEAK = re.compile(
     r"(?<![\w#])(?:"
     r"#(?P<sp>sp|spon|sponsor)(?!\w)|"
     r"#(?P<gifted>gifted|gift|prgift|prpackage|prhaul|prtrip|pr)(?!\w)|"
     r"(?P<gifted2>gifted\s+by)\b|"
+    r"(?P<gifted3>" + PR_GIFT + r")|"
     r"#(?P<ambassador>ambassador|brandambassador)(?!\w)|"
     r"#(?P<aff>aff|af|afflink|affiliatelink)(?!\w)|"
     r"(?P<thanks>#thanks(?!\w)|thanks\s+to\s+@?\w+)|"
@@ -70,6 +78,7 @@ KIND_LABEL: dict[str, str] = {
 # Regex groups that report as another kind (named groups must be unique).
 _SAME_KIND = {
     "gifted2": "gifted_by",
+    "gifted3": "gifted",
     "gifted_es": "gifted",
     "gifted_es2": "gifted_by",
     "ambassador_es": "ambassador",

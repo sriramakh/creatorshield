@@ -5,7 +5,9 @@ from __future__ import annotations
 import pytest
 
 from app import markets as market_registry
+from app.analysis import market_disclosure
 from app.analysis.caption_fix import suggest
+from app.analysis.deterministic import run_deterministic_checks
 from app.analysis.market_disclosure import ACCEPTED, UNIVERSAL_LABEL, assess, find_labels
 
 ALL = ["IN", "US", "UK"]
@@ -167,3 +169,38 @@ def test_over_long_suggestion_is_flagged() -> None:
     )
     assert result["needed"] is True
     assert "the limit is 2200" in result["note"]
+
+
+@pytest.mark.parametrize(
+    "caption",
+    [
+        "Thank you @lumenskin for the PR box 💛",
+        "thanks for the pr package!!",
+        "Huge PR haul from my favourite brand",
+    ],
+)
+def test_pr_box_wording_is_a_free_product_and_not_a_clear_label(caption: str) -> None:
+    assert [f.kind for f in market_disclosure.find_labels(caption)] == ["gifted"]
+    out = run_deterministic_checks("instagram_reels", caption, [], {}, 0, "caption_only")
+    finding = next(f for f in out if f.title.startswith("Promotional language without"))
+    assert "does not treat as a clear disclosure" in finding.explanation
+
+
+def test_pr_box_with_an_opening_ad_label_is_not_flagged() -> None:
+    caption = "Ad: thank you @lumenskin for the PR box 💛"
+    out = run_deterministic_checks("instagram_reels", caption, [], {}, 0, "caption_only")
+    assert not [f for f in out if f.title.startswith("Promotional language without")]
+
+
+@pytest.mark.parametrize(
+    "caption",
+    [
+        "New PR box jump today, 40 inches",
+        "New deadlift PR!",
+        "This is not a PR box, I bought it all",
+        "Thank you @mom for dinner",
+    ],
+)
+def test_everyday_pr_and_thanks_are_not_promotions(caption: str) -> None:
+    out = run_deterministic_checks("instagram_reels", caption, [], {}, 0, "caption_only")
+    assert not [f for f in out if f.title.startswith("Promotional language without")]

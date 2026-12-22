@@ -5,6 +5,8 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
+import pytest
+
 from app.analysis.deterministic import run_deterministic_checks
 from app.config import get_settings
 from app.policies.kb import load_kb
@@ -370,3 +372,36 @@ def test_thumbnail_ocr_profanity_is_not_escalated_as_early() -> None:
     flag = _titled([f for f in out if f.category == "community_guidelines"], "strong language")
     assert flag.severity == "low"
     assert flag.start_seconds is None and flag.evidence[0]["timestamp"] is None
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "This one trick guarantees 20% returns every month",
+        "I guarantee you 15 percent monthly returns",
+        "we guarantee 3x profit in 30 days",
+        "20% returns every month, guaranteed",
+        "not a scam, guaranteed 20% returns",
+        "guaranteed to earn $500 a day",
+        "you are guaranteed to make 5,000 every week",
+    ],
+)
+def test_promised_rate_of_return_is_a_finance_flag(line: str) -> None:
+    assert _titled(_flags("youtube_shorts", [line]), "guaranteed-returns").severity == "high"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "nobody can guarantee 20% returns",
+        "I can't guarantee 20% returns and neither can they",
+        "avoid anyone who guarantees 20% returns",
+        "20% returns are not guaranteed",
+        "we guarantee free returns within 30 days",
+        "guaranteed 50% off returns this week",
+        "this recipe is guaranteed to make 12 cookies",
+        "I guarantee you will laugh",
+    ],
+)
+def test_honest_or_everyday_guarantee_is_not_a_finance_flag(line: str) -> None:
+    assert not [f for f in _flags("youtube_shorts", [line]) if "guaranteed-returns" in f.title]
