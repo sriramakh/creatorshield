@@ -3,7 +3,8 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { errorMessage, partnerApi, type PartnerSignup } from "@/lib/partner";
-import { GoogleIcon } from "../auth/LoginPage";
+import { useInAppBrowser } from "@/lib/inAppBrowser";
+import { GoogleIcon, OpenInBrowser } from "../auth/LoginPage";
 import { CaegisMark } from "./CaegisMark";
 import { Button, Callout, Checkbox, Field, Input, Select, Textarea } from "../ui";
 
@@ -60,7 +61,10 @@ function useOptions() {
       .then(() => window.location.replace("/partner"))
       .catch(() => {});
   }, []);
-  return { options, error };
+  // Inside Instagram, Facebook and so on, Google refuses to sign anyone in: those pages use email.
+  const inApp = useInAppBrowser();
+  const google = Boolean(options?.google) && !inApp;
+  return { options, error, google, openOut: Boolean(options?.google) && inApp };
 }
 
 const COUNTRIES: [string, string][] = [
@@ -73,7 +77,7 @@ const COUNTRIES: [string, string][] = [
 export function PartnerJoinPage() {
   const params = useSearchParams();
   const errorCode = params.get("error");
-  const { options, error: optionsError } = useOptions();
+  const { options, error: optionsError, google: showGoogle, openOut } = useOptions();
   const [form, setForm] = useState<PartnerSignup>({ email: "", name: "", company: "", country: "", audience: "", terms: false });
   const [busy, setBusy] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -142,6 +146,7 @@ export function PartnerJoinPage() {
         </Callout>
       ) : (
         <form onSubmit={submit} className="mt-5 space-y-3" noValidate>
+          {openOut && <OpenInBrowser className="mb-5 border-b border-line pb-5" />}
           <Field label="Full name" required>
             {(p) => <Input {...p} autoComplete="name" required value={form.name} onChange={(e) => set({ name: e.target.value })} />}
           </Field>
@@ -180,7 +185,7 @@ export function PartnerJoinPage() {
               </span>
             }
           />
-          {options?.google && (
+          {showGoogle && (
             <button
               type="button"
               onClick={google}
@@ -191,7 +196,7 @@ export function PartnerJoinPage() {
           )}
           {options?.email && (
             <>
-              {options.google && <Divider />}
+              {showGoogle && <Divider />}
               <Field label="Email" required>
                 {(p) => (
                   <Input
@@ -204,7 +209,7 @@ export function PartnerJoinPage() {
                   />
                 )}
               </Field>
-              <Button type="submit" variant={options.google ? "secondary" : "primary"} size="lg" className="w-full" loading={busy}>
+              <Button type="submit" variant={showGoogle ? "secondary" : "primary"} size="lg" className="w-full" loading={busy}>
                 Create my partner account
               </Button>
             </>
@@ -223,7 +228,7 @@ export function PartnerJoinPage() {
 export function PartnerLoginPage() {
   const params = useSearchParams();
   const errorCode = params.get("error");
-  const { options, error: optionsError } = useOptions();
+  const { options, error: optionsError, google: showGoogle, openOut } = useOptions();
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -270,7 +275,7 @@ export function PartnerLoginPage() {
           {optionsError}
         </Callout>
       )}
-      {options?.google && (
+      {showGoogle && (
         <a
           href={partnerApi.googleStartUrl("login")}
           className="mt-5 flex h-11 w-full items-center justify-center gap-2.5 rounded-[6px] border border-line-strong bg-surface text-[15px] font-medium text-ink hover:bg-surface-2"
@@ -280,23 +285,24 @@ export function PartnerLoginPage() {
       )}
       {options?.email && (
         <>
-          {options.google && <Divider />}
+          {showGoogle && <Divider />}
           {sentTo ? (
             <Callout tone="success" className="mt-4" title="Check your email">
               If {sentTo} has a partner account, we&apos;ve emailed a sign-in link (it works once, for 30 minutes). If not, the email explains how to join.
             </Callout>
           ) : (
-            <form onSubmit={submit} className="space-y-3">
+            <form onSubmit={submit} className={showGoogle ? "space-y-3" : "mt-5 space-y-3"}>
               <Field label="Email">
                 {(p) => <Input {...p} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />}
               </Field>
-              <Button type="submit" variant={options.google ? "secondary" : "primary"} size="lg" className="w-full" loading={busy}>
+              <Button type="submit" variant={showGoogle ? "secondary" : "primary"} size="lg" className="w-full" loading={busy}>
                 Email me a sign-in link
               </Button>
             </form>
           )}
         </>
       )}
+      {openOut && !sentTo && <OpenInBrowser className="mt-5 border-t border-line pt-5" />}
       {formError && (
         <Callout tone="danger" className="mt-4">
           {formError}

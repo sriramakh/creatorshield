@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import { api, errorMessage, type AuthOptions } from "@/lib/api";
 import { BRAND } from "@/lib/brand";
+import { externalBrowserUrl, useInAppBrowser } from "@/lib/inAppBrowser";
 import { BrandMark } from "../shell/BrandMark";
 import { Button, Callout, Field, Input } from "../ui";
 
@@ -36,6 +37,24 @@ export function GoogleIcon() {
   );
 }
 
+/** Shown in place of "Continue with Google" inside another app's browser, where Google sign-in is refused. */
+export function OpenInBrowser({ refCode, className = "" }: { refCode?: string; className?: string }) {
+  return (
+    <div className={className}>
+      <button
+        type="button"
+        onClick={() => {
+          window.location.href = externalBrowserUrl(refCode);
+        }}
+        className="flex h-11 w-full items-center justify-center gap-2.5 rounded-[6px] border border-line-strong bg-surface text-[15px] font-medium text-ink hover:bg-surface-2"
+      >
+        <GoogleIcon /> Open in browser to use Google
+      </button>
+      <p className="mt-2 text-[13px] text-ink-3">Nothing happened? Tap the menu (••• or ⋮) at the top of the screen, then “Open in browser”.</p>
+    </div>
+  );
+}
+
 export function LoginPage() {
   const params = useSearchParams();
   const next = safeNext(params.get("next"));
@@ -49,8 +68,12 @@ export function LoginPage() {
   const [busy, setBusy] = useState<"email" | "password" | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [showPilot, setShowPilot] = useState(false);
-  const [refCode, setRefCode] = useState("");
-  const [showRef, setShowRef] = useState(false);
+  // ?ref= arrives when someone moves here from another app's browser (see OpenInBrowser).
+  const [refCode, setRefCode] = useState(() => (params.get("ref") ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20));
+  const [showRef, setShowRef] = useState(refCode !== "");
+  // Inside Instagram, Facebook and so on, Google refuses to sign anyone in: email goes first there.
+  const inApp = useInAppBrowser();
+  const google = Boolean(options?.google) && !inApp;
 
   useEffect(() => {
     api
@@ -103,7 +126,7 @@ export function LoginPage() {
           <h1 className="text-xl font-semibold text-ink">{options?.signup ? "Creator sign-in or sign-up" : `Creator sign-in`}</h1>
           <p className="mt-1 text-sm text-ink-2">
             {options?.signup
-              ? `New here? Continue with Google or your email to start a free trial. Subscribers: use the email you paid with.`
+              ? `New here? ${inApp ? "Enter your email" : "Continue with Google or your email"} to start a free trial. Subscribers: use the email you paid with.`
               : "Use the email address you subscribed with."}
           </p>
 
@@ -118,7 +141,7 @@ export function LoginPage() {
             </Callout>
           )}
 
-          {options?.google && (
+          {google && (
             <a
               href={api.googleStartUrl(next, refCode)}
               className="mt-5 flex h-11 w-full items-center justify-center gap-2.5 rounded-[6px] border border-line-strong bg-surface text-[15px] font-medium text-ink hover:bg-surface-2"
@@ -129,7 +152,7 @@ export function LoginPage() {
 
           {options?.email && (
             <>
-              {options.google && (
+              {google && (
                 <div className="my-5 flex items-center gap-3 text-[12px] text-ink-3">
                   <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
                 </div>
@@ -141,7 +164,7 @@ export function LoginPage() {
                     : `We've emailed ${sentTo}. If it has a ${BRAND.name} account, the email has your sign-in link (it works once, for 30 minutes). If not, it explains how to get one.`}
                 </Callout>
               ) : (
-                <form onSubmit={sendLink} className="space-y-3">
+                <form onSubmit={sendLink} className={google ? "space-y-3" : "mt-5 space-y-3"}>
                   <Field label="Email">
                     {(p) => (
                       <Input
@@ -155,13 +178,15 @@ export function LoginPage() {
                       />
                     )}
                   </Field>
-                  <Button type="submit" variant={options.google ? "secondary" : "primary"} size="lg" className="w-full" loading={busy === "email"}>
+                  <Button type="submit" variant={google ? "secondary" : "primary"} size="lg" className="w-full" loading={busy === "email"}>
                     {options.signup ? "Continue with email" : "Email me a sign-in link"}
                   </Button>
                 </form>
               )}
             </>
           )}
+
+          {options?.google && inApp && !sentTo && <OpenInBrowser refCode={refCode} className="mt-5 border-t border-line pt-5" />}
 
           {options?.signup && !sentTo && (
             <div className="mt-4">
